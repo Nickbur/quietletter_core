@@ -1,6 +1,13 @@
 node_modules/
+package-lock.json
 dist/
+coverage/
 .env
 *.log
 npm-debug.log*
 .DS_Store
+
+# Editor: only the shared settings are versioned
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
