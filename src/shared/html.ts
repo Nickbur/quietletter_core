@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 /**
  * Server-rendered HTML for the two PUBLIC, unauthenticated surfaces:
  *   - the public "leak" page (`/p/:slug`) — plaintext, indexable, no crypto.
@@ -55,6 +57,39 @@ const BASE_STYLE = `
     }
 `;
 
+/** A fresh per-response nonce: the page's own inline <script> and <style> carry it, nothing injected can. */
+export function pageNonce(): string {
+    return randomBytes(16).toString('base64');
+}
+
+/**
+ * The response headers of a public HTML page. Its Content-Security-Policy loads nothing by default; scripts are this
+ * instance's own files (the vendored libsodium) and the page's inline script by `nonce`; libsodium may compile its
+ * WebAssembly ('wasm-unsafe-eval' — never eval()); requests go to this instance only; no plugins, no <base>, no forms,
+ * no framing. No `upgrade-insecure-requests`: a self-hosted instance may be reached over plain HTTP (a LAN, a test
+ * box). Release links are secrets in the URL, so no Referer ever leaves the page.
+ */
+export function pageHeaders(nonce: string) {
+    return {
+        'content-security-policy': [
+            "default-src 'none'",
+            `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`,
+            `style-src 'nonce-${nonce}'`,
+            "img-src 'self' data:",
+            "connect-src 'self'",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'none'",
+            "frame-ancestors 'none'",
+        ].join('; '),
+        'cross-origin-opener-policy': 'same-origin',
+        'permissions-policy': 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
+        'referrer-policy': 'no-referrer',
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+    };
+}
+
 /** Footer links on every public page: the user guide and the instance's legal documents. */
 export interface PageLinks {
     docs: string;
@@ -71,7 +106,7 @@ function footer(links?: PageLinks): string {
     );
 }
 
-function doc(title: string, body: string, opts: { index: boolean; links?: PageLinks }): string {
+function doc(title: string, body: string, opts: { index: boolean; nonce: string; links?: PageLinks }): string {
     const robots = opts.index ? '' : '<meta name="robots" content="noindex,nofollow">';
     return `<!doctype html>
 <html lang="en">
@@ -80,7 +115,7 @@ function doc(title: string, body: string, opts: { index: boolean; links?: PageLi
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${robots}
 <title>${escapeHtml(title)}</title>
-<style>${BASE_STYLE}</style>
+<style nonce="${opts.nonce}">${BASE_STYLE}</style>
 </head>
 <body>
 ${body}
@@ -103,6 +138,7 @@ const LOCAL_TIME_JS =
  */
 export function renderPublicPage(
     page: { title: string; content: string; publishedAt: Date },
+    nonce: string,
     links?: PageLinks,
 ): string {
     const iso = page.publishedAt.toISOString();
@@ -113,17 +149,21 @@ export function renderPublicPage(
         `<h1>${escapeHtml(page.title)}</h1>` +
         `<p class="meta">Published <time datetime="${iso}">${escapeHtml(utc)}</time> via Quietletter.</p>` +
         `<div class="content">${escapeHtml(page.content)}</div>` +
-        `<script>(function () {
+        `<script nonce="${nonce}">(function () {
     var el = document.querySelector('time[datetime]');
     var d = el && new Date(el.getAttribute('datetime'));
     if (d && !isNaN(d.getTime())) el.textContent = d.toLocaleString('en-US', ${LOCAL_TIME_JS});
 })();</script>`;
-    return doc(page.title, body, { index: true, links });
+    return doc(page.title, body, { index: true, nonce, links });
 }
 
 /** Simple 404 page for an unknown public slug. */
-export function renderNotFoundPage(message: string, links?: PageLinks): string {
-    return doc('Not found', `<h1>Not found</h1><p class="muted">${escapeHtml(message)}</p>`, { index: false, links });
+export function renderNotFoundPage(message: string, nonce: string, links?: PageLinks): string {
+    return doc('Not found', `<h1>Not found</h1><p class="muted">${escapeHtml(message)}</p>`, {
+        index: false,
+        nonce,
+        links,
+    });
 }
 
 /**
@@ -131,7 +171,7 @@ export function renderNotFoundPage(message: string, links?: PageLinks): string {
  * `/v1/release/:token` and renders it; readable items show immediately, ZK items
  * get a passphrase box + reference decryptor. Noindex — release links are private.
  */
-export function renderReleasePage(token: string, links?: PageLinks): string {
+export function renderReleasePage(token: string, nonce: string, links?: PageLinks): string {
     // Encode the token for safe interpolation into a JS string literal inside an inline <script>:
     // JSON quotes it, and `<` becomes `<` so a token like `</script>` can never end the
     // script element (the literal still evaluates to the same token).
@@ -143,7 +183,7 @@ export function renderReleasePage(token: string, links?: PageLinks): string {
 <!-- Served by this instance (no CDN). The wrappers read the "libsodium" global, so the core library loads first. -->
 <script src="/vendor/libsodium-sumo.js"></script>
 <script src="/vendor/libsodium-wrappers.js"></script>
-<script>
+<script nonce="${nonce}">
 (function () {
     var TOKEN = ${jsToken};
     var LOCAL_TIME = ${LOCAL_TIME_JS};
@@ -235,5 +275,5 @@ export function renderReleasePage(token: string, links?: PageLinks): string {
         });
 })();
 </script>`;
-    return doc('Release', body, { index: false, links });
+    return doc('Release', body, { index: false, nonce, links });
 }
