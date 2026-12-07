@@ -134,6 +134,18 @@ describe('the Content-Security-Policy of the public pages', () => {
         }
     });
 
+    it('uses no inline style or event-handler attribute — the policy allows neither, in the HTML or in what the script writes', () => {
+        const pages = [
+            renderReleasePage('token-0123456789abcdef', NONCE),
+            renderPublicPage({ title: 'A statement', content: 'Hello.', publishedAt: new Date() }, NONCE),
+            renderNotFoundPage('Nothing here.', NONCE),
+        ];
+        for (const html of pages) {
+            expect(html).not.toMatch(/\sstyle\s*=/i);
+            expect(html).not.toMatch(/\son[a-z]+\s*=\s*["']/i);
+        }
+    });
+
     it('mints a fresh, unguessable nonce for every response', () => {
         const a = pageNonce();
         expect(Buffer.from(a, 'base64')).toHaveLength(16);
