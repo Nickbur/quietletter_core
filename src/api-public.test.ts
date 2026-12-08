@@ -147,6 +147,18 @@ describe('GET /release/:token', () => {
         expect(res.body).toContain('var TOKEN = "\\u003c/script>\\u003cscript>alert(1)\\u003c/script>";');
     });
 
+    it('sends a Content-Security-Policy whose fresh nonce is the one on the page script', async () => {
+        const first = await app.inject({ method: 'GET', url: '/release/token-0123456789abcdef' });
+        const second = await app.inject({ method: 'GET', url: '/release/token-0123456789abcdef' });
+        const nonce = /'nonce-([^']+)'/.exec(String(first.headers['content-security-policy']))?.[1];
+        expect(nonce).toBeDefined();
+        expect(first.body).toContain(`<script nonce="${nonce}">`);
+        expect(first.body).toContain(`<style nonce="${nonce}">`);
+        expect(second.headers['content-security-policy']).not.toBe(first.headers['content-security-policy']);
+        expect(first.headers['referrer-policy']).toBe('no-referrer');
+        expect(first.headers['x-frame-options']).toBe('DENY');
+    });
+
     it('serves an HTML 404 page for a token of the wrong length', async () => {
         const res = await app.inject({ method: 'GET', url: '/release/short' });
         expect(res.statusCode).toBe(404);
@@ -212,6 +224,7 @@ describe('GET /p/:slug', () => {
     it('serves an HTML 404 page, noindex, for an unknown slug', async () => {
         const res = await app.inject({ method: 'GET', url: '/p/nothing-here' });
         expect(res.statusCode).toBe(404);
+        expect(res.headers['content-security-policy']).toMatch(/^default-src 'none'; script-src 'self' 'nonce-/);
         expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
         expect(res.body).toContain('No public page is published at this address.');
         expect(res.body).toContain('noindex');

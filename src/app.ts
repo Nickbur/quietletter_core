@@ -4,6 +4,7 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import { env } from './env.js';
 import { ApiError } from './shared/errors.js';
+import { LOG_HOOKS, LOG_SERIALIZERS } from './shared/logRedaction.js';
 import { ownerRoutes, publicApiRoutes, publicPageRoutes } from './routes.js';
 
 function prettyTransport(): { target: string; options: object } | undefined {
@@ -44,9 +45,22 @@ function registerErrorHandler(app: FastifyInstance): void {
 /** Single global version prefix for the JSON API — `/v1/...`. */
 const V1 = '/v1';
 
+/**
+ * The server logger. A recipient's release link is its own credential, so its token never reaches a log line: the
+ * request and error serializers and the message hook redact it (`shared/logRedaction.ts`).
+ */
+export function loggerOptions() {
+    return {
+        level: env.LOG_LEVEL,
+        transport: prettyTransport(),
+        serializers: LOG_SERIALIZERS,
+        hooks: LOG_HOOKS,
+    };
+}
+
 export async function buildApp(): Promise<FastifyInstance> {
     const app = Fastify({
-        logger: { level: env.LOG_LEVEL, transport: prettyTransport() },
+        logger: loggerOptions(),
         routerOptions: { ignoreTrailingSlash: true },
         trustProxy: true,
         // ciphertext payloads can be large; keep the cap generous but bounded.

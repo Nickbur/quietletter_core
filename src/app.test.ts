@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildApp } from './app.js';
+import { buildApp, loggerOptions } from './app.js';
 import { ConflictError } from './shared/errors.js';
+import { LOG_HOOKS, LOG_SERIALIZERS } from './shared/logRedaction.js';
 
 /**
  * The server's error contract: every failure leaves as the flat `{ code, message }` the Quietletter
@@ -143,5 +144,15 @@ describe('rate limit', () => {
         } finally {
             await limited.close();
         }
+    });
+});
+
+describe('logger', () => {
+    it('logs through the redacting serializers and message hook (no release token reaches a log)', () => {
+        expect(loggerOptions()).toMatchObject({
+            level: 'silent',
+            serializers: LOG_SERIALIZERS,
+            hooks: LOG_HOOKS,
+        });
     });
 });
