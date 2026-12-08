@@ -1,7 +1,14 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { env } from './env.js';
 import { ValidationError } from './shared/errors.js';
-import { renderNotFoundPage, renderPublicPage, renderReleasePage, type PageLinks } from './shared/html.js';
+import {
+    pageHeaders,
+    pageNonce,
+    renderNotFoundPage,
+    renderPublicPage,
+    renderReleasePage,
+    type PageLinks,
+} from './shared/html.js';
 import { vendorScript } from './shared/vendor.js';
 import { payloadAckDTO, switchDTO } from './serializers.js';
 import { createSwitchSchema, parse, putPayloadSchema, regionalSchema } from './schemas.js';
@@ -141,6 +148,12 @@ export async function releaseHandler(request: FastifyRequest<{ Params: { token: 
     });
 }
 
+/** A public HTML page with its security headers; `render` gets the response's fresh CSP nonce. */
+function sendPage(reply: FastifyReply, code: number, render: (nonce: string) => string) {
+    const nonce = pageNonce();
+    return reply.code(code).type('text/html; charset=utf-8').headers(pageHeaders(nonce)).send(render(nonce));
+}
+
 /**
  * GET /release/:token — PUBLIC HTML page. A self-contained recipient page that
  * fetches the JSON bundle and renders it (readable content immediately; ZK items
@@ -149,12 +162,9 @@ export async function releaseHandler(request: FastifyRequest<{ Params: { token: 
 export async function releasePageHandler(request: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply) {
     const token = request.params.token;
     if (typeof token !== 'string' || token.length < 16 || token.length > 64) {
-        return reply
-            .code(404)
-            .type('text/html; charset=utf-8')
-            .send(renderNotFoundPage('Invalid release link.', PAGE_LINKS));
+        return sendPage(reply, 404, (nonce) => renderNotFoundPage('Invalid release link.', nonce, PAGE_LINKS));
     }
-    return reply.code(200).type('text/html; charset=utf-8').send(renderReleasePage(token, PAGE_LINKS));
+    return sendPage(reply, 200, (nonce) => renderReleasePage(token, nonce, PAGE_LINKS));
 }
 
 /**
@@ -179,15 +189,15 @@ export async function publicPageHandler(request: FastifyRequest<{ Params: { slug
     const slug = request.params.slug;
     const page = slug ? await getPublicPage(slug) : null;
     if (!page) {
-        return reply
-            .code(404)
-            .type('text/html; charset=utf-8')
-            .send(renderNotFoundPage('No public page is published at this address.', PAGE_LINKS));
-    }
-    return reply
-        .code(200)
-        .type('text/html; charset=utf-8')
-        .send(
-            renderPublicPage({ title: page.title, content: page.content, publishedAt: page.publishedAt }, PAGE_LINKS),
+        return sendPage(reply, 404, (nonce) =>
+            renderNotFoundPage('No public page is published at this address.', nonce, PAGE_LINKS),
         );
+    }
+    return sendPage(reply, 200, (nonce) =>
+        renderPublicPage(
+            { title: page.title, content: page.content, publishedAt: page.publishedAt },
+            nonce,
+            PAGE_LINKS,
+        ),
+    );
 }

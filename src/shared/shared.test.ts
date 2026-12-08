@@ -101,16 +101,19 @@ describe('html', () => {
     });
 
     it('makes the public page indexable and every other page noindex', () => {
-        const page = renderPublicPage({ title: 'T', content: 'C', publishedAt: new Date(0) });
+        const page = renderPublicPage({ title: 'T', content: 'C', publishedAt: new Date(0) }, 'n0nce');
         expect(page).not.toContain('name="robots"');
         expect(page).toMatch(/^<!doctype html>\n<html lang="en">/);
-        for (const html of [renderNotFoundPage('Gone.'), renderReleasePage('token-0123456789abcdef')]) {
+        for (const html of [
+            renderNotFoundPage('Gone.', 'n0nce'),
+            renderReleasePage('token-0123456789abcdef', 'n0nce'),
+        ]) {
             expect(html).toContain('<meta name="robots" content="noindex,nofollow">');
         }
     });
 
     it('escapes the not-found message and the footer links', () => {
-        const html = renderNotFoundPage('<b>nope</b>', {
+        const html = renderNotFoundPage('<b>nope</b>', 'n0nce', {
             docs: 'https://d.example/"x"',
             privacy: 'https://p.example',
             terms: 'https://t.example',
@@ -120,7 +123,7 @@ describe('html', () => {
     });
 
     it('embeds the release token as a JS string literal, quotes and backslashes escaped', () => {
-        const html = renderReleasePage('ab"c\\d-0123456789');
+        const html = renderReleasePage('ab"c\\d-0123456789', 'n0nce');
         expect(html).toContain('var TOKEN = "ab\\"c\\\\d-0123456789";');
         expect(html).toContain('<title>Release</title>');
     });
