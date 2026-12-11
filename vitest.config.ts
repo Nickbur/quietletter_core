@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-/** Logic — shared helpers, the owner gate and the service layer — is held higher than the wiring around it. */
+/** Logic (shared helpers, the owner gate and the service layer) is held higher than the wiring around it. */
 const LOGIC = { lines: 90, statements: 90, functions: 90, branches: 90 };
 
 export default defineConfig({
@@ -8,7 +8,7 @@ export default defineConfig({
         environment: 'node',
         // Quiet the app logger, pin the zone, and make every run independent of the local `.env`:
         // `DOTENV_PATH` points dotenv at a file that never exists, so only the values below (and
-        // what a test sets itself) reach `env`. They are placeholders — nothing connects: tests
+        // what a test sets itself) reach `env`. They are placeholders, nothing connects: tests
         // replace the database with an in-process PGlite.
         env: {
             LOG_LEVEL: 'silent',
@@ -19,16 +19,17 @@ export default defineConfig({
             OWNER_TOKEN: 'test-owner-token-0123456789',
             PUBLIC_URL: 'https://core.example.com',
         },
-        include: ['src/**/*.test.ts'],
+        // Build-time scripts keep their tests next to them as `*.test.mjs`.
+        include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
         testTimeout: 20_000,
         hookTimeout: 20_000,
         pool: 'forks',
         coverage: {
             enabled: true,
             provider: 'v8',
-            include: ['src/**/*.ts'],
+            include: ['src/**/*.ts', 'scripts/unslop-check.mjs'],
             exclude: [
-                // Test code itself — the tests next to the code and their helpers in src/test — as in the apps.
+                // Test code itself (the tests next to the code and their helpers in src/test), as in the apps.
                 'src/**/*.test.ts',
                 'src/test/**',
                 // Process entry points with nothing of their own to test: `server.ts` only binds the

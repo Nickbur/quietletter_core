@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_GRACE_HOURS, dueWarnings, graceHours, shouldFire } from './logic.js';
+import { MIN_GRACE_HOURS, dueWarnings, graceEndsAt, graceHours } from './logic.js';
 import { createSwitchSchema, parse, putPayloadSchema, regionalSchema } from './schemas.js';
 import { payloadAckDTO, switchDTO } from './serializers.js';
 import type { SwitchWithChildren } from './service.js';
@@ -124,12 +124,9 @@ describe('timing', () => {
     const deadline = new Date('2026-10-08T00:00:00.000Z');
     const h = (n: number) => new Date(deadline.getTime() + n * 3_600_000);
 
-    it('fires exactly when the grace window (never under 48h) has elapsed', () => {
-        const grace = { value: 3, unit: 'day' as const };
-        expect(shouldFire(deadline, grace, h(71))).toBe(false);
-        expect(shouldFire(deadline, grace, h(72))).toBe(true);
-        expect(shouldFire(deadline, { value: 1, unit: 'hour' }, h(47))).toBe(false);
-        expect(shouldFire(deadline, { value: 1, unit: 'hour' }, h(48))).toBe(true);
+    it('ends the grace window after the configured time, and never under 48h', () => {
+        expect(graceEndsAt(deadline, { value: 3, unit: 'day' })).toEqual(h(72));
+        expect(graceEndsAt(deadline, { value: 1, unit: 'hour' })).toEqual(h(48));
         expect(graceHours({ value: 1, unit: 'hour' })).toBe(1);
     });
 

@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 
 /**
- * A real Postgres — PGlite, in-process — with every migration in `drizzle/migrations` applied, as a
+ * A real Postgres (PGlite, in-process) with every migration in `drizzle/migrations` applied, as a
  * module shaped like `src/db/client.ts`. Queries, constraints and cascades run exactly as in
  * production, without a database server. Mock the client with it at the top of a test file (paths as seen
  * from a test in `src/`):

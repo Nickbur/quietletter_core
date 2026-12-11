@@ -35,10 +35,9 @@ import {
 } from './transfer.js';
 
 /**
- * SINGLE-TENANT service: every switch belongs to the one bootstrapped owner, so
- * there is no per-(user,project) scoping — only the switch id. Switch STATE +
- * `nextDeadline` are server-authoritative: only `checkin` and the sweep move a
- * switch toward firing; editing config never resets the timer (see `editedDeadline`).
+ * Every switch belongs to the one owner, so queries are scoped by switch id alone.
+ * The server decides state and `nextDeadline`: only a check-in restarts the timer, and
+ * editing the config never does (see `editedDeadline`).
  */
 
 /**
@@ -90,13 +89,11 @@ async function withChildren(rows: SwitchRow[]): Promise<SwitchWithChildren[]> {
     }));
 }
 
-/** All switches, oldest first, with recipients + actions. */
 export async function listSwitches(): Promise<SwitchWithChildren[]> {
     const rows = await db.query.switches.findMany({ orderBy: [asc(switches.createdAt)] });
     return withChildren(rows);
 }
 
-/** One switch, with children, or null. */
 export async function getSwitch(id: string): Promise<SwitchWithChildren | null> {
     const row = await db.query.switches.findFirst({ where: eq(switches.id, id) });
     if (!row) return null;
@@ -108,11 +105,10 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /**
  * Upsert a switch by client id (offline-friendly). Full body: replaces the
  * recipient + action sets atomically. On create the timer starts now; on update
- * the timer is recomputed from the LAST CHECK-IN + the (possibly new) cadence —
- * editing config must never be a backdoor that silently extends the deadline — but
- * never into the past (`editedDeadline`), so a shortened cadence starts the grace
- * window instead of firing without warnings. A fired switch is final and cannot be
- * edited.
+ * the timer is recomputed from the last check-in and the (possibly new) cadence, so
+ * an edit can't quietly extend the deadline. It is never moved into the past either
+ * (`editedDeadline`): a shortened cadence starts the grace window and its warnings.
+ * A fired switch is final and can't be edited.
  */
 export async function upsertSwitch(
     id: string,
@@ -286,9 +282,8 @@ export async function disarmSwitch(id: string): Promise<SwitchWithChildren> {
 /**
  * Fills in the zone and language of a switch saved before switches carried them (the
  * app sends its device's once, after loading the list). Only missing values are
- * written — what a switch already has stays — and nothing else moves: the current
- * cycle keeps its deadline (the zone applies from the next check-in or edit) and a
- * fired switch is left alone. Idempotent.
+ * written and nothing else moves: the current cycle keeps its deadline (the zone
+ * applies from the next check-in or edit), and a fired switch is left alone.
  */
 export async function fillSwitchRegional(id: string, input: RegionalInput): Promise<SwitchWithChildren> {
     const row = await db.query.switches.findFirst({ where: eq(switches.id, id) });
@@ -312,12 +307,11 @@ export async function fillSwitchRegional(id: string, input: RegionalInput): Prom
     return updated;
 }
 
-/** Idempotent delete — a missing id is a no-op. Cascades children. */
+/** A missing id is a no-op, so a client may safely repeat a delete. Children cascade. */
 export async function deleteSwitch(id: string): Promise<void> {
     await db.delete(switches).where(eq(switches.id, id));
 }
 
-/** Upsert the encrypted (or readable) payload for one action of a switch. */
 export async function putPayload(
     switchId: string,
     actionId: string,
@@ -362,8 +356,6 @@ export async function putPayload(
     if (!row) throw new Error('payload_upsert_failed');
     return row;
 }
-
-// --- Export / import (see transfer.ts) ----------------------------------------
 
 /** All live (non-fired) switches as a portable export file, payloads included. */
 export async function exportSwitches(now: Date = new Date()): Promise<ExportFile> {
@@ -425,9 +417,9 @@ export async function planSwitchImport(body: unknown): Promise<ImportPlan> {
 }
 
 /**
- * Write a planned import in ONE transaction (all of `plan.toCreate` or nothing). Each
- * switch starts a fresh timer from `now` — the import itself is the owner's proof of
- * life, so nothing can fire early — and a switch exported disarmed stays disarmed.
+ * Write a planned import in one transaction (all of `plan.toCreate` or nothing). Each
+ * switch starts a fresh timer from `now`, because the import itself is the owner's
+ * proof of life, and a switch exported disarmed stays disarmed.
  */
 export async function applySwitchImport(plan: ImportPlan, now: Date = new Date()): Promise<ImportReport> {
     if (plan.toCreate.length > 0) {
@@ -508,11 +500,8 @@ export async function applySwitchImport(plan: ImportPlan, now: Date = new Date()
     return importReport(plan.results);
 }
 
-// --- Release tokens (public recipient access after fire) ---------------------
-
 const RELEASE_TOKEN_BYTES = 32;
 
-/** Mint a URL-safe single-recipient release token. */
 export async function issueReleaseToken(switchId: string, recipientId: string, expiresAt: Date): Promise<string> {
     const token = randomBytes(RELEASE_TOKEN_BYTES).toString('base64url');
     await db.insert(releaseTokens).values({ token, switchId, recipientId, expiresAt });
@@ -559,8 +548,8 @@ export interface ReleaseBundle {
 
 /**
  * Resolve a release token to the content-blind bundle a recipient decrypts in the
- * browser. Returns null when the token is unknown/expired or the switch has not
- * fired. The server returns ciphertext verbatim — it never decrypts.
+ * browser. Returns null when the token is unknown or expired, or the switch has not
+ * fired. Ciphertext goes out exactly as stored: the server never decrypts.
  */
 export async function getReleaseBundle(token: string, now: Date = new Date()): Promise<ReleaseBundle | null> {
     const tok = await db.query.releaseTokens.findFirst({ where: eq(releaseTokens.token, token) });
@@ -610,9 +599,6 @@ export async function getReleaseBundle(token: string, now: Date = new Date()): P
     };
 }
 
-// --- Public pages (self-host-only "leak" surface) ----------------------------
-
-/** Fetch a published public page by slug, or null. */
 export async function getPublicPage(slug: string): Promise<PublicPageRow | null> {
     const row = await db.query.publicPages.findFirst({ where: eq(publicPages.slug, slug) });
     return row ?? null;

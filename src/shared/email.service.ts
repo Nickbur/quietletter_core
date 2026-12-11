@@ -1,17 +1,14 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../env.js';
-import { formatZonedTime, isRussian } from './timezone.js';
+import { formatZonedDay, formatZonedTime, isRussian } from './timezone.js';
 
 /**
- * SMTP transport with a dev-console fallback. When EMAIL_DEV_MODE=true, or no
- * SMTP_HOST is configured, mail is printed to the console instead of sent — so a
- * self-hosted instance warns + fires end-to-end out of the box with no provider.
- * Configure SMTP_* to deliver real mail.
+ * Mail delivery over SMTP. With EMAIL_DEV_MODE=true, or without SMTP_HOST, each mail is printed to the console
+ * instead, so a fresh instance warns and fires end to end with no provider.
  *
- * The core ships NO push (OneSignal) or SMS (Twilio) integration by design: those
- * channels are logged to the console so a self-hoster can wire their own provider
- * without the core carrying third-party SDKs. Email is the channel that works
- * standalone, and it is the one that actually carries the release link.
+ * The core ships no push (OneSignal) or SMS (Twilio) integration: the sweep logs those channels so a self-hoster
+ * can wire a provider, and the core carries no third-party SDK. Email is the channel that works standalone, and the
+ * one that carries the release link.
  */
 let transporter: Transporter | null = null;
 
@@ -38,8 +35,8 @@ interface SendOpts {
 async function send({ to, subject, html, text }: SendOpts): Promise<void> {
     const tx = getTransporter();
     if (!tx) {
-        // eslint-disable-next-line no-console
-        console.log(`\n[email:dev] → ${to}\n  subject: ${subject}\n  ${text}\n`);
+        // eslint-disable-next-line no-console -- without SMTP the console is where the mail goes
+        console.log(`\n[email:dev] to ${to}\n  subject: ${subject}\n  ${text}\n`);
         return;
     }
     await tx.sendMail({ from: env.MAIL_FROM, to, subject, html, text });
@@ -49,14 +46,22 @@ function escapeHtml(s: string): string {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Mail clients need literal values: these are the Quietletter light-theme tokens (text, muted text, teal, hairline).
+const TEXT = '#14262B';
+const MUTED = '#52636A';
+const LINK = '#1C6B7A';
+const BORDER = '#D3DAD6';
+
 function shell(inner: string): string {
-    return `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#111">${inner}</div>`;
+    return `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6;max-width:480px;margin:0 auto;padding:24px;color:${TEXT}">${inner}</div>`;
+}
+
+function heading(text: string): string {
+    return `<h2 style="font-size:18px;margin:0 0 8px">${escapeHtml(text)}</h2>`;
 }
 
 /**
- * Quietletter check-in warning to the SWITCH OWNER. Sent by the sweep during the grace
- * window: the deadline has passed and the switch will fire at `firesAt` unless the
- * owner proves they are still around. `firesAt` is shown on the switch's own clock
+ * Check-in warning to the switch owner, sent during the grace window. `firesAt` is printed on the switch's own clock
  * (`timeZone`; UTC for a switch saved before switches carried a zone).
  */
 export async function sendWarningEmail(
@@ -66,39 +71,38 @@ export async function sendWarningEmail(
         firesAt: Date;
         timeZone: string | null;
         checkinUrl: string;
-        /** The switch's language — Russian for `ru`, else English. */
+        /** The switch's language: Russian for `ru`, else English. */
         locale?: string | null;
     },
 ): Promise<void> {
-    const ru = isRussian(opts.locale);
-    const when = formatZonedTime(opts.firesAt, opts.timeZone, ru ? 'ru' : 'en');
-    const c = ru
-        ? {
-              subject: `Отметьтесь, чтобы «${opts.title}» не сработал`,
-              text: `Ваш переключатель Quietletter «${opts.title}» ждёт отметки.\nЕсли вы не отметитесь, он сработает ${when}.\nОтметьтесь в приложении Quietletter (инстанс: ${opts.checkinUrl}).`,
-              label: 'Нужна отметка',
-              lead: `Ваш переключатель ждёт отметки. Если вы не отметитесь, он сработает <b>${when}</b>.`,
-              open: 'Откройте приложение Quietletter, чтобы отметиться. Инстанс:',
-              note: 'Если вы этого не ожидали, проверьте переключатель.',
-          }
-        : {
-              subject: `Check in to keep "${opts.title}" from firing`,
-              text: `Your Quietletter switch "${opts.title}" is waiting for a check-in.\nIf you don't check in, it will fire on ${when}.\nCheck in from your Quietletter client (instance: ${opts.checkinUrl}).`,
-              label: 'Check-in needed',
-              lead: `Your switch is waiting for a check-in. If you don't check in, it will fire on <b>${when}</b>.`,
-              open: 'Open your Quietletter client to check in. Instance:',
-              note: "If this wasn't expected, review your switch.",
-          };
+    const lang = isRussian(opts.locale) ? 'ru' : 'en';
+    const when = formatZonedTime(opts.firesAt, opts.timeZone, lang);
+    const day = formatZonedDay(opts.firesAt, opts.timeZone, lang);
+    const c =
+        lang === 'ru'
+            ? {
+                  subject: `"${opts.title}" сработает ${day}, если не отметиться`,
+                  text: `Ваш переключатель Quietletter "${opts.title}" ждёт отметки.\nКрайний срок отметки: ${when}. Если не отметиться, переключатель сработает.\nОтметьтесь в приложении Quietletter (инстанс: ${opts.checkinUrl}).`,
+                  lead: `Ваш переключатель ждёт отметки. Крайний срок: <b>${when}</b>. Если не отметиться, переключатель сработает.`,
+                  open: 'Откройте приложение Quietletter, чтобы отметиться. Инстанс:',
+                  note: 'Если вы этого не ждали, откройте переключатель и проверьте расписание.',
+              }
+            : {
+                  subject: `"${opts.title}" fires on ${day} unless you check in`,
+                  text: `Your Quietletter switch "${opts.title}" is waiting for a check-in.\nIf you don't check in, it will fire on ${when}.\nOpen the Quietletter app to check in (instance: ${opts.checkinUrl}).`,
+                  lead: `Your switch is waiting for a check-in. If you don't check in, it will fire on <b>${when}</b>.`,
+                  open: 'Open the Quietletter app to check in. Instance:',
+                  note: "If you didn't expect this, open the switch and check its schedule.",
+              };
     await send({
         to,
         subject: c.subject,
         text: c.text,
         html: shell(
-            `<p style="color:#b45309;font-size:13px;margin:0 0 4px;text-transform:uppercase;letter-spacing:1px">${c.label}</p>` +
-                `<h2 style="margin:0 0 8px">${escapeHtml(opts.title)}</h2>` +
-                `<p style="color:#444;margin:0 0 12px">${c.lead}</p>` +
-                `<p style="color:#444;margin:0 0 12px">${c.open} <a href="${opts.checkinUrl}" style="color:#2563eb">${opts.checkinUrl}</a></p>` +
-                `<p style="color:#888;font-size:13px">${c.note}</p>`,
+            heading(opts.title) +
+                `<p style="margin:0 0 12px">${c.lead}</p>` +
+                `<p style="margin:0 0 12px">${c.open} <a href="${opts.checkinUrl}" style="color:${LINK}">${opts.checkinUrl}</a></p>` +
+                `<p style="color:${MUTED};font-size:13px">${c.note}</p>`,
         ),
     });
 }
@@ -110,12 +114,9 @@ export interface ReadableMessage {
 }
 
 /**
- * Quietletter fire notification to a RECIPIENT. Carries any readable messages inline
- * (each under its Subject, when it has one), a link to the release page for encrypted
- * items (where the recipient enters the passphrase the owner shared out-of-band), and
- * any public-page URLs that went live. The server never sees the passphrase or the
- * encrypted content. Written in
- * the switch's language — the closest guess at the recipients' (they have no account).
+ * Fire notification to a recipient. Readable messages travel in the mail itself; encrypted items stay behind the
+ * release link, and their passphrase reaches the recipient from the owner, never through this server. Written in the
+ * switch's language, the best guess at the recipients' own: they have no account.
  */
 export async function sendFireEmail(
     to: string,
@@ -125,7 +126,7 @@ export async function sendFireEmail(
         readableMessages?: ReadableMessage[];
         releaseUrl?: string | null;
         publicUrls?: string[];
-        /** The switch's language — Russian for `ru`, else English. */
+        /** The switch's language: Russian for `ru`, else English. */
         locale?: string | null;
     },
 ): Promise<void> {
@@ -136,30 +137,30 @@ export async function sendFireEmail(
               hello: name ? `Здравствуйте, ${name},` : 'Здравствуйте,',
               subject: `Вам кое-что оставили: ${opts.switchTitle}`,
               heading: 'Вам кое-что оставили',
-              intro: `Это было подготовлено заранее через Quietletter («${opts.switchTitle}») и передано вам сейчас.`,
-              textIntro: `Через Quietletter («${opts.switchTitle}») для вас кое-что оставили.`,
-              releaseLead: 'Для вас защищённо оставлены материалы. Откройте их здесь:',
+              intro: `Это подготовили для вас заранее в Quietletter ("${opts.switchTitle}") и сейчас отправили.`,
+              textIntro: `Через Quietletter ("${opts.switchTitle}") для вас кое-что оставили.`,
+              releaseLead: 'Зашифрованное открывается здесь:',
               releaseCta: 'Открыть то, что вам оставили',
               releaseNote:
-                  'Понадобится парольная фраза, которую вам передал отправитель. Мы не можем прочитать содержимое и не можем восстановить фразу.',
+                  'Понадобится парольная фраза, которую вам передал отправитель. Сервер не может прочитать зашифрованное и не может восстановить фразу.',
               releaseText: (url: string) =>
-                  `Откройте защищённые материалы здесь: ${url} (понадобится парольная фраза, которую вам передал отправитель).`,
-              publicLead: 'Опубликованы публичные страницы:',
+                  `Зашифрованное открывается здесь: ${url} (понадобится парольная фраза, которую вам передал отправитель).`,
+              publicLead: 'Эти страницы теперь открыты для всех:',
               publicText: 'Публичные страницы:',
           }
         : {
               hello: name ? `Hello ${name},` : 'Hello,',
               subject: `Something was left for you: ${opts.switchTitle}`,
               heading: 'Something was left for you',
-              intro: `This was set up in advance through Quietletter ("${opts.switchTitle}") and released to you now.`,
+              intro: `This was prepared for you in advance with Quietletter ("${opts.switchTitle}") and has now been sent.`,
               textIntro: `Something was left for you through Quietletter ("${opts.switchTitle}").`,
-              releaseLead: 'Some items were left for you securely. Open them here:',
+              releaseLead: 'The encrypted items open here:',
               releaseCta: 'Open what was left for you',
               releaseNote:
-                  "You'll need the passphrase the sender shared with you. We can't read the content and can't recover the passphrase.",
+                  "You'll need the passphrase the sender shared with you. The server can't read what's encrypted and can't recover the passphrase.",
               releaseText: (url: string) =>
-                  `Open the secure items here: ${url} (you'll need the passphrase the sender shared with you).`,
-              publicLead: 'Public pages were published:',
+                  `Open the encrypted items here: ${url} (you'll need the passphrase the sender shared with you).`,
+              publicLead: 'These pages are now public:',
               publicText: 'Public pages:',
           };
     const messages = (opts.readableMessages ?? [])
@@ -168,22 +169,20 @@ export async function sendFireEmail(
     const messagesHtml = messages
         .map(
             (m) =>
-                (m.subject
-                    ? `<p style="color:#111;font-weight:600;margin:16px 0 0">${escapeHtml(m.subject)}</p>`
-                    : '') +
-                `<div style="border-left:3px solid #e5e7eb;padding:4px 0 4px 12px;margin:${m.subject ? '4px' : '12px'} 0 12px;color:#444;white-space:pre-wrap">${escapeHtml(m.body)}</div>`,
+                (m.subject ? `<p style="font-weight:600;margin:16px 0 0">${escapeHtml(m.subject)}</p>` : '') +
+                `<div style="border:1px solid ${BORDER};border-radius:10px;padding:12px 16px;margin:${m.subject ? '4px' : '12px'} 0 12px;white-space:pre-wrap">${escapeHtml(m.body)}</div>`,
         )
         .join('');
     const releaseHtml = opts.releaseUrl
-        ? `<p style="color:#444;margin:16px 0 4px">${c.releaseLead}</p>` +
-          `<p style="margin:4px 0 16px"><a href="${opts.releaseUrl}" style="color:#2563eb;font-weight:600">${c.releaseCta}</a></p>` +
-          `<p style="color:#888;font-size:13px">${c.releaseNote}</p>`
+        ? `<p style="margin:16px 0 4px">${c.releaseLead}</p>` +
+          `<p style="margin:4px 0 16px"><a href="${opts.releaseUrl}" style="color:${LINK};font-weight:600">${c.releaseCta}</a></p>` +
+          `<p style="color:${MUTED};font-size:13px">${c.releaseNote}</p>`
         : '';
     const publicUrls = (opts.publicUrls ?? []).filter(Boolean);
     const publicHtml = publicUrls.length
-        ? `<p style="color:#444;margin:16px 0 4px">${c.publicLead}</p>` +
+        ? `<p style="margin:16px 0 4px">${c.publicLead}</p>` +
           publicUrls
-              .map((u) => `<p style="margin:2px 0"><a href="${u}" style="color:#2563eb">${escapeHtml(u)}</a></p>`)
+              .map((u) => `<p style="margin:2px 0"><a href="${u}" style="color:${LINK}">${escapeHtml(u)}</a></p>`)
               .join('')
         : '';
     const textParts = [
@@ -198,9 +197,9 @@ export async function sendFireEmail(
         subject: c.subject,
         text: textParts.join('\n\n'),
         html: shell(
-            `<p style="color:#444;margin:0 0 8px">${escapeHtml(c.hello)}</p>` +
-                `<h2 style="margin:0 0 8px">${c.heading}</h2>` +
-                `<p style="color:#444;margin:0 0 8px">${escapeHtml(c.intro)}</p>` +
+            `<p style="margin:0 0 8px">${escapeHtml(c.hello)}</p>` +
+                heading(c.heading) +
+                `<p style="margin:0 0 8px">${escapeHtml(c.intro)}</p>` +
                 messagesHtml +
                 releaseHtml +
                 publicHtml,

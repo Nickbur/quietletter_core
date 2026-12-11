@@ -3,8 +3,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 /**
  * A real Postgres (PGlite, in-process) with the core's migrations applied, so the
- * sweep's SQL — the delivery ledger's unique index, `ON CONFLICT DO NOTHING`, the
- * compare-and-set transitions, the retention deletes — runs exactly as in production.
+ * sweep's SQL (the delivery ledger's unique index, `ON CONFLICT DO NOTHING`, the
+ * compare-and-set transitions, the retention deletes) runs exactly as in production.
  */
 vi.mock('./db/client.js', () => import('./test/db.js').then((m) => m.pgliteClient()));
 
@@ -50,7 +50,7 @@ const GRACE_3D: GraceConfig = { value: 3, unit: 'day' };
 const WARNINGS: WarningStep[] = [
     { offsetHours: 0, channels: ['push', 'email'] },
     { offsetHours: 24, channels: ['email'] },
-    { offsetHours: 100, channels: ['email'] }, // lands after the 72h grace end → never sent
+    { offsetHours: 100, channels: ['email'] }, // lands after the 72h grace end, so it is never sent
 ];
 
 interface SeedOptions {
@@ -413,7 +413,7 @@ describe('editing a switch', () => {
         vi.setSystemTime(at(60));
         // A 2-day grace from the passed deadline would have fired 12 hours ago.
         const { row } = await upsertSwitch(id, edit(7, { value: 2, unit: 'day' }));
-        expect(row.nextDeadline.toISOString()).toBe(at(120).toISOString()); // 168h − 48h
+        expect(row.nextDeadline.toISOString()).toBe(at(120).toISOString()); // 168h - 48h
         expect(row.state).toBe('active');
         vi.useRealTimers();
 

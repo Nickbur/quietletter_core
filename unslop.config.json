@@ -1,0 +1,51 @@
+{
+    "roots": [
+        "src",
+        "scripts",
+        "README.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "CLA.md",
+        "package.json",
+        "docker-compose.yml",
+        "drizzle.config.ts",
+        "eslint.config.mjs",
+        "vitest.config.ts",
+        "Dockerfile",
+        "env/env.prod",
+        "env/env.dev"
+    ],
+    "extensions": [
+        ".ts",
+        ".tsx",
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".vue",
+        ".astro",
+        ".json",
+        ".css",
+        ".scss",
+        ".html",
+        ".md",
+        ".mdx",
+        ".yml",
+        ".yaml",
+        ".rs",
+        ".prod",
+        ".dev",
+        ""
+    ],
+    "exclude": ["scripts/unslop-check.test.mjs"],
+    "copy": [
+        "README.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "CLA.md",
+        "src/shared/html.ts",
+        "src/shared/email.service.ts",
+        "env/env.prod"
+    ],
+    "allowWords": [],
+    "allowedFonts": []
+}

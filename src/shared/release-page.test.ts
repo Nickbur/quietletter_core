@@ -1,29 +1,58 @@
 import { describe, expect, it } from 'vitest';
 import { pageHeaders, pageNonce, renderNotFoundPage, renderPublicPage, renderReleasePage } from './html.js';
-import { vendorScript } from './vendor.js';
+import { vendorFile } from './vendor.js';
 
 /**
- * The recipient release page decrypts in the browser with libsodium served by this
- * instance — never a CDN — and loads the core library before the wrappers (their UMD
- * build reads its `libsodium` global; the other order leaves `sodium` undefined).
+ * The pages load everything from this instance, never a CDN: libsodium for decrypting (the core library before the
+ * wrappers, whose UMD build reads its `libsodium` global; the other order leaves `sodium` undefined). Text uses the
+ * system font. What the release script does in a browser is tested in release-page.dom.test.ts.
  */
 
 /** A fixed nonce for the renderers; the handlers mint a fresh one per response (`pageNonce`). */
 const NONCE = 'dGVzdC1ub25jZS0xMjM0NQ==';
 
+const allPages = () => [
+    renderReleasePage('token-0123456789abcdef', NONCE),
+    renderPublicPage({ title: 'A statement', content: 'Hello.', publishedAt: new Date() }, NONCE),
+    renderNotFoundPage('Nothing here.', NONCE),
+];
+
 describe('vendored libsodium', () => {
     it('serves the core library and the wrappers as browser scripts', async () => {
-        const core = (await vendorScript('libsodium-sumo.js'))?.toString('utf8') ?? '';
-        const wrappers = (await vendorScript('libsodium-wrappers.js'))?.toString('utf8') ?? '';
+        const core = (await vendorFile('libsodium-sumo.js')?.bytes)?.toString('utf8') ?? '';
+        const wrappers = (await vendorFile('libsodium-wrappers.js')?.bytes)?.toString('utf8') ?? '';
         expect(core).toContain('A.libsodium=');
         expect(wrappers).toContain('e.libsodium');
         expect(wrappers).toContain('crypto_aead_xchacha20poly1305_ietf_decrypt');
     });
 
     it('serves nothing else', () => {
-        expect(vendorScript('../../package.json')).toBeNull();
-        expect(vendorScript('constructor')).toBeNull();
-        expect(vendorScript('sodium.js')).toBeNull();
+        expect(vendorFile('../../package.json')).toBeNull();
+        expect(vendorFile('constructor')).toBeNull();
+        expect(vendorFile('sodium.js')).toBeNull();
+    });
+});
+
+describe('type', () => {
+    it('sets every page in the system font, with no web font to download', () => {
+        for (const html of allPages()) {
+            expect(html).toContain("font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif");
+            expect(html).not.toContain('@font-face');
+            expect(html).not.toMatch(/https?:\/\/fonts\./);
+        }
+    });
+});
+
+describe('page colours', () => {
+    it("follows the reader's light or dark setting with the Quietletter palette", () => {
+        for (const html of allPages()) {
+            expect(html).toContain('--ql-bg: #EEF1EF;');
+            expect(html).toContain('--ql-bg: #0E1F24;');
+            expect(html).toContain('@media (prefers-color-scheme: dark)');
+            expect(html).toContain('<meta name="theme-color" content="#EEF1EF" media="(prefers-color-scheme: light)">');
+            expect(html).toContain('<meta name="theme-color" content="#0E1F24" media="(prefers-color-scheme: dark)">');
+            expect(html).toContain('@media (prefers-reduced-motion: reduce)');
+        }
     });
 });
 
@@ -45,7 +74,7 @@ describe('release page', () => {
 });
 
 describe('times on the pages', () => {
-    it('renders the publish time in UTC for crawlers and switches it to the reader’s local time', () => {
+    it("renders the publish time in UTC for crawlers and switches it to the reader's local time", () => {
         const html = renderPublicPage(
             {
                 title: 'A statement',
@@ -59,7 +88,7 @@ describe('times on the pages', () => {
         expect(html).not.toContain('GMT</time>');
     });
 
-    it('shows the release time in the reader’s local time, naming the zone', () => {
+    it("shows the release time in the reader's local time, naming the zone", () => {
         const html = renderReleasePage('token-0123456789abcdef', NONCE);
         expect(html).not.toContain('toUTCString');
         expect(html).toContain("'Released ' + new Date(bundle.firedAt).toLocaleString('en-US', LOCAL_TIME)");
@@ -101,12 +130,14 @@ describe('the Content-Security-Policy of the public pages', () => {
                 .map(([name = '', ...sources]) => [name, sources]),
         );
 
-    it('runs only this instance’s scripts and the page’s own inline code, by nonce', () => {
+    it("runs only this instance's scripts and the page's own inline code, by nonce", () => {
         const csp = policy(NONCE);
         expect(csp.get('default-src')).toEqual(["'none'"]);
         // libsodium compiles WebAssembly; nothing may eval() or run inline without the nonce.
         expect(csp.get('script-src')).toEqual(["'self'", `'nonce-${NONCE}'`, "'wasm-unsafe-eval'"]);
         expect(csp.get('style-src')).toEqual([`'nonce-${NONCE}'`]);
+        // No font-src: the pages use the system font, so default-src 'none' blocks every font.
+        expect(csp.has('font-src')).toBe(false);
         expect(csp.get('connect-src')).toEqual(["'self'"]);
         for (const name of ['object-src', 'base-uri', 'form-action', 'frame-ancestors']) {
             expect(csp.get(name)).toEqual(["'none'"]);
@@ -121,12 +152,7 @@ describe('the Content-Security-Policy of the public pages', () => {
     });
 
     it('gives every inline <script> and <style> of every page the nonce, and loads scripts only from here', () => {
-        const pages = [
-            renderReleasePage('token-0123456789abcdef', NONCE),
-            renderPublicPage({ title: 'A statement', content: 'Hello.', publishedAt: new Date() }, NONCE),
-            renderNotFoundPage('Nothing here.', NONCE),
-        ];
-        for (const html of pages) {
+        for (const html of allPages()) {
             const inline = [...html.matchAll(/<(script|style)(?![^>]*\ssrc=)([^>]*)>/g)];
             expect(inline.length).toBeGreaterThan(0);
             for (const [, , attrs] of inline) expect(attrs).toBe(` nonce="${NONCE}"`);
@@ -134,13 +160,8 @@ describe('the Content-Security-Policy of the public pages', () => {
         }
     });
 
-    it('uses no inline style or event-handler attribute — the policy allows neither, in the HTML or in what the script writes', () => {
-        const pages = [
-            renderReleasePage('token-0123456789abcdef', NONCE),
-            renderPublicPage({ title: 'A statement', content: 'Hello.', publishedAt: new Date() }, NONCE),
-            renderNotFoundPage('Nothing here.', NONCE),
-        ];
-        for (const html of pages) {
+    it('uses no inline style or event-handler attribute, in the HTML or in what the script writes', () => {
+        for (const html of allPages()) {
             expect(html).not.toMatch(/\sstyle\s*=/i);
             expect(html).not.toMatch(/\son[a-z]+\s*=\s*["']/i);
         }

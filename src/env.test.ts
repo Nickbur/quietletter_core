@@ -144,6 +144,32 @@ describe('invalid configuration', () => {
         expect(message).toMatch(/ {2}- LOG_LEVEL: /);
     });
 
+    it('refuses to start while any value from the operator template is still a REPLACE_ME placeholder', async () => {
+        await loadEnv({
+            OWNER_TOKEN: 'REPLACE_ME',
+            SMTP_HOST: 'REPLACE_ME_smtp_host',
+            SMTP_USER: 'REPLACE_ME_smtp_user',
+            MAIL_FROM: 'REPLACE_ME_mail_from',
+        });
+        expect(exit).toHaveBeenCalledWith(1);
+        const lines = String(error.mock.calls[0]?.[0]).split('\n');
+        expect(lines).toEqual([
+            '[env] invalid configuration:',
+            '  - OWNER_TOKEN: still holds its REPLACE_ME placeholder',
+            '  - SMTP_HOST: still holds its REPLACE_ME placeholder',
+            '  - SMTP_USER: still holds its REPLACE_ME placeholder',
+            '  - MAIL_FROM: still holds its REPLACE_ME placeholder',
+        ]);
+    });
+
+    it('lists a placeholder next to the other problems', async () => {
+        await loadEnv({ SMTP_PASS: 'REPLACE_ME_smtp_pass', PORT: 'eighty' });
+        expect(exit).toHaveBeenCalledWith(1);
+        const message = String(error.mock.calls[0]?.[0]);
+        expect(message).toContain('  - SMTP_PASS: still holds its REPLACE_ME placeholder');
+        expect(message).toMatch(/ {2}- PORT: /);
+    });
+
     it('refuses a missing owner token and an out-of-range port', async () => {
         vi.stubEnv('OWNER_TOKEN', undefined);
         await loadEnv({ PORT: '70000' });

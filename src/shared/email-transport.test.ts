@@ -64,8 +64,8 @@ describe('console delivery', () => {
         await sendWarningEmail('owner@core.test', warning);
         expect(h.createTransport).not.toHaveBeenCalled();
         const printed = String(log.mock.calls[0]?.[0]);
-        expect(printed).toContain('[email:dev] → owner@core.test');
-        expect(printed).toContain('subject: Check in to keep "For my family" from firing');
+        expect(printed).toContain('[email:dev] to owner@core.test');
+        expect(printed).toContain('subject: "For my family" fires on August 5 unless you check in');
         expect(printed).toContain('it will fire on Wednesday, August 5, 2026 at 6:00');
         expect(printed).toContain('(UTC)');
     });
@@ -95,7 +95,7 @@ describe('SMTP delivery', () => {
         expect(h.sendMail.mock.calls[0]?.[0]).toMatchObject({
             from: 'Quietletter <no-reply@core.test>',
             to: 'owner@core.test',
-            subject: 'Check in to keep "For my family" from firing',
+            subject: '"For my family" fires on August 5 unless you check in',
         });
         expect(log).not.toHaveBeenCalled();
     });
@@ -150,7 +150,7 @@ describe('fire email content', () => {
             'Hello Ann & Bob,',
             'Something was left for you through Quietletter ("For <my> family").',
             'No subject <here>.',
-            "Open the secure items here: https://core.test/release/tok (you'll need the passphrase the sender shared with you).",
+            "Open the encrypted items here: https://core.test/release/tok (you'll need the passphrase the sender shared with you).",
             'Public pages:',
             'https://core.test/p/statement',
         ]);
@@ -160,7 +160,7 @@ describe('fire email content', () => {
         expect(mail.html).not.toContain('Blank');
         expect(mail.html).toContain('<a href="https://core.test/release/tok"');
         expect(mail.html).toContain('Open what was left for you');
-        expect(mail.html).toContain('<a href="https://core.test/p/statement" style="color:#2563eb">');
+        expect(mail.html).toContain('<a href="https://core.test/p/statement" style="color:#1C6B7A">');
     });
 
     it('greets without a name, and leaves out the release and public-page blocks when there are none', async () => {

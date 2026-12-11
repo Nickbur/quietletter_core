@@ -1,4 +1,4 @@
-# ── build stage ──────────────────────────────────────────────────────────────
+# Build stage
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 
@@ -12,13 +12,13 @@ COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npx tsc -p tsconfig.build.json
 
-# ── runtime stage ────────────────────────────────────────────────────────────
+# Runtime stage
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
 # Production dependencies only (the compiled drizzle-orm migrator applies the
-# generated SQL at boot — drizzle-kit / tsx / typescript are not needed here).
+# generated SQL at boot, so drizzle-kit, tsx and typescript are not needed here).
 COPY package.json package-lock.json* ./
 RUN npm install --omit=dev && npm cache clean --force
 

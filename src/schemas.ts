@@ -18,14 +18,12 @@ export function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 /**
  * Request validation. The wire shape mirrors the Quietletter client's `Switch` model
  * (camelCase) so the same client can talk to this core or the cloud. Safety floors
- * are enforced here as well as in the sweep: grace ≥ 48h, every switch must warn on
- * at least push + email before it can fire, and every warning must fall inside the
- * grace window (before the fire time).
+ * are enforced here as well as in the sweep: grace of at least 48h, warnings on both
+ * push and email before a switch may fire, and every warning inside the grace window.
  *
- * SELF-HOST DIVERGENCE: this build ACCEPTS the `public_page` action (the cloud
- * refuses it). A `public_page` is public plaintext, so it must be `readable`
- * mode; `file`/`secret`/`private_page` are always zero-knowledge; `message` may
- * be either.
+ * Unlike the cloud, this build accepts the `public_page` action. It is public
+ * plaintext, so it must be `readable`; `file`, `secret` and `private_page` are always
+ * zero-knowledge, and `message` may be either.
  */
 
 const emailStr = z
@@ -75,7 +73,7 @@ const warnings = z
         { message: 'warnings must include at least push and email' },
     );
 
-/** A public-page slug: lowercase url-safe token, 1–128 chars. */
+/** A public-page slug: lowercase url-safe token, 1-128 chars. */
 const slugStr = z
     .string()
     .trim()
@@ -112,7 +110,7 @@ const actionInput = z
         config: actionConfig,
     })
     .superRefine((a, ctx) => {
-        // A public page is public plaintext — it cannot be zero-knowledge.
+        // A public page is public plaintext, so it can't be zero-knowledge.
         if (a.type === 'public_page' && a.config.mode !== 'readable') {
             ctx.addIssue({
                 code: 'custom',
@@ -184,9 +182,9 @@ export type RecipientInput = z.output<typeof recipientInput>;
 export type ActionInput = z.output<typeof actionInput>;
 
 /**
- * `PUT /switches/:id/regional` — the device settings a switch saved before switches
- * carried them is missing: its zone and the app's UI language. Same contract as the
- * hosted service (which keeps the language on the owner's account instead).
+ * `PUT /switches/:id/regional`: the zone and the app's UI language that a switch saved
+ * before switches carried them is missing. Same contract as the hosted service, which
+ * keeps the language on the owner's account instead.
  */
 export const regionalSchema = z.object({
     timezone: z.string().trim().max(64).refine(isValidTimeZone, { message: 'invalid time zone' }),
@@ -196,7 +194,7 @@ export const regionalSchema = z.object({
 export type RegionalInput = z.output<typeof regionalSchema>;
 
 /**
- * Request body cap for `PUT …/payload`. The real limit is the 2,000,000-char ciphertext
+ * Request body cap for `PUT .../payload`. The real limit is the 2,000,000-char ciphertext
  * cap below (a ~1.12 MB file: the app base64s the file, encrypts it and base64s the
  * ciphertext); kept identical to the hosted service.
  */

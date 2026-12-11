@@ -26,7 +26,7 @@ import {
 } from './logRedaction.js';
 
 /**
- * A recipient's release link is its own credential: its token never reaches a log line — not the request log, not an
+ * A recipient's release link is its own credential: its token never reaches a log line: not the request log, not an
  * error that quotes the URL, not a failed database lookup that quotes the value it was given. Query values that carry
  * a secret and long key-like path segments are redacted too; the rest of a URL and a query's SQL text stay readable.
  */
@@ -35,7 +35,7 @@ import {
 const TOKEN = 'Zq3x-T0k3n_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345';
 const UUID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
-describe('redactUrl — secret paths', () => {
+describe('redactUrl: secret paths', () => {
     it.each([
         [`/release/${TOKEN}`, `/release/${REDACTED}`],
         [`/v1/release/${TOKEN}`, `/v1/release/${REDACTED}`],
@@ -52,12 +52,12 @@ describe('redactUrl — secret paths', () => {
         expect(redactUrl(`/v1/switches/${UUID}/actions/${UUID}/payload`)).toBe(
             `/v1/switches/${UUID}/actions/${UUID}/payload`,
         );
-        // Letters only, or digits only, is a name or a number — not a key.
+        // Letters only, or digits only, is a name or a number, not a key.
         expect(redactUrl(`/v1/x/${'a'.repeat(40)}`)).toBe(`/v1/x/${'a'.repeat(40)}`);
         expect(redactUrl(`/v1/x/${'1'.repeat(40)}`)).toBe(`/v1/x/${'1'.repeat(40)}`);
     });
 
-    it('keeps ordinary URLs whole — the public page, the vendored scripts, the owner API', () => {
+    it('keeps ordinary URLs whole: the public page, the vendored scripts, the owner API', () => {
         for (const url of [
             '/health',
             '/v1/health',
@@ -72,7 +72,7 @@ describe('redactUrl — secret paths', () => {
     });
 });
 
-describe('redactUrl — secret query values', () => {
+describe('redactUrl: secret query values', () => {
     it.each([
         ['/x?token=abc&lang=en', `/x?token=${REDACTED}&lang=en`],
         ['/callback?code=abc&state=s&scope=email', `/callback?code=${REDACTED}&state=${REDACTED}&scope=email`],
@@ -97,14 +97,14 @@ describe('redactUrl — secret query values', () => {
         expect(isSecretQueryKey('cursor')).toBe(false);
     });
 
-    it('drops a fragment’s content, and combines path and query redaction', () => {
+    it("drops a fragment's content, and combines path and query redaction", () => {
         expect(redactUrl(`/release/${TOKEN}?lang=en#k=secret`)).toBe(`/release/${REDACTED}?lang=en#${REDACTED}`);
         expect(redactUrl('/x#')).toBe('/x#');
     });
 });
 
 describe('redactUrlsInText', () => {
-    it('redacts every URL a text quotes — absolute or a path — and nothing else', () => {
+    it('redacts every URL a text quotes, absolute or a path, and nothing else', () => {
         const text =
             `Reply was already sent, did you forget to "return reply" in "/v1/release/${TOKEN}" (GET)? ` +
             `then https://core.example.com/release/${TOKEN} failed at /app/dist/server.js:10:5`;
@@ -117,7 +117,7 @@ describe('redactUrlsInText', () => {
 });
 
 describe('requestLog', () => {
-    it('logs Fastify’s request fields with the URL redacted', () => {
+    it("logs Fastify's request fields with the URL redacted", () => {
         expect(
             requestLog({
                 method: 'GET',
@@ -150,7 +150,7 @@ describe('requestLog', () => {
 });
 
 describe('errorLog', () => {
-    it('keeps type, message, stack, plain fields and causes — every text redacted, objects left out', () => {
+    it('keeps type, message, stack, plain fields and causes: every text redacted, objects left out', () => {
         const cause = Object.assign(new Error(`GET /v1/release/${TOKEN}`), { code: 'E_CAUSE' });
         const err = Object.assign(new TypeError(`GET /release/${TOKEN} failed`, { cause }), {
             statusCode: 500,
@@ -186,7 +186,7 @@ describe('errorLog', () => {
         expect(JSON.stringify(out)).not.toContain(TOKEN);
     });
 
-    it('spells out an AggregateError’s errors and bounds the depth', () => {
+    it("spells out an AggregateError's errors and bounds the depth", () => {
         const agg = new AggregateError([new Error(`/release/${TOKEN}`)], 'all failed');
         expect(errorLog(agg).aggregateErrors).toEqual([expect.objectContaining({ message: `/release/${REDACTED}` })]);
         let deep: Error = new Error('bottom');
@@ -249,8 +249,8 @@ function failedLookup(): DrizzleQueryError {
     return new DrizzleQueryError(LOOKUP_SQL, [TOKEN, 1], pg);
 }
 
-describe('redactDbValues — a failed query keeps its SQL, never its values', () => {
-    it('redacts Drizzle’s params tail, in a message and in a stack (up to the first frame)', () => {
+describe('redactDbValues: a failed query keeps its SQL, never its values', () => {
+    it("redacts Drizzle's params tail, in a message and in a stack (up to the first frame)", () => {
         const err = failedLookup();
         expect(redactDbValues(err.message)).toBe(`Failed query: ${LOOKUP_SQL}\nparams: ${REDACTED}`);
         const stack = redactDbValues(err.stack ?? '');
@@ -332,7 +332,7 @@ describe('the server logger (LOG_SERIALIZERS + LOG_HOOKS)', () => {
         return { app, lines };
     }
 
-    it('never writes a release token — not for the page, not for the bundle, not in an error quoting the URL', async () => {
+    it('never writes a release token: not for the page, the bundle or an error quoting the URL', async () => {
         vi.mocked(getReleaseBundle).mockResolvedValueOnce(null);
         const { app, lines } = await loggingApp();
         const page = await app.inject({ method: 'GET', url: `/release/${TOKEN}` });

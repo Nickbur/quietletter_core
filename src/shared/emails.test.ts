@@ -30,7 +30,7 @@ describe('sendWarningEmail', () => {
             timeZone: 'Europe/Kyiv',
             checkinUrl: 'https://core.test',
         });
-        expect(lastMail().subject).toBe('Check in to keep "For my family" from firing');
+        expect(lastMail().subject).toBe('"For my family" fires on August 5 unless you check in');
         expect(lastMail().text).toMatch(/fire on Wednesday, August 5, 2026 at 9:00\sAM \(Europe\/Kyiv\)/);
     });
 
@@ -42,8 +42,8 @@ describe('sendWarningEmail', () => {
             checkinUrl: 'https://core.test',
             locale: 'ru',
         });
-        expect(lastMail().subject).toBe('Отметьтесь, чтобы «Для семьи» не сработал');
-        expect(lastMail().text).toMatch(/сработает среда, 5 августа 2026.*09:00 \(Europe\/Kyiv\)/);
+        expect(lastMail().subject).toBe('"Для семьи" сработает 5 августа, если не отметиться');
+        expect(lastMail().text).toMatch(/Крайний срок отметки: среда, 5 августа 2026.*09:00 \(Europe\/Kyiv\)/);
         expect(lastMail().text).toContain('Отметьтесь в приложении Quietletter (инстанс: https://core.test).');
     });
 });

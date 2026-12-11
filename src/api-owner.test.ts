@@ -61,7 +61,7 @@ async function createSwitch(over: Record<string, unknown> = {}, id: string = uui
 }
 
 describe('owner gate', () => {
-    /** One static bearer token guards every switch — anyone else could disarm a dead man's switch. */
+    /** One static bearer token guards every switch: anyone who has it could disarm a dead man's switch. */
     it('refuses a request without a bearer token with 401 unauthenticated', async () => {
         const res = await app.inject({ method: 'GET', url: '/v1/switches' });
         expect(res.statusCode).toBe(401);

@@ -1,4 +1,4 @@
-// ESLint flat config — Node + TypeScript server (type-aware). Formatting is Prettier's job:
+// ESLint flat config: Node + TypeScript server (type-aware). Formatting is Prettier's job:
 // eslint-config-prettier switches off every stylistic rule.
 import { defineConfig, globalIgnores } from 'eslint/config';
 import js from '@eslint/js';
@@ -50,7 +50,7 @@ export default defineConfig(
     {
         // Nothing focused, switched off or left as a placeholder reaches `build`: a known bug is pinned with
         // `it.fails`, not skipped (a conditional `skipIf` for a live, opt-in suite stays allowed).
-        files: ['**/*.test.ts'],
+        files: ['**/*.test.{ts,mjs}'],
         plugins: { vitest },
         rules: {
             'vitest/no-focused-tests': 'error',

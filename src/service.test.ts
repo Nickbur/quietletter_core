@@ -33,7 +33,7 @@ import { T0, at, seedSwitch, switchRow } from './test/switches.js';
 /**
  * Service rules that are awkward to reach over HTTP: an import file that leaves config out gets
  * the same defaults as a regular save, a write that loses a race is reported (never silently
- * half-applied), and a public page is published once under a unique, readable slug — even when
+ * half-applied), and a public page is published once under a unique, readable slug, even when
  * two sweeps publish at the same moment.
  */
 
@@ -229,7 +229,7 @@ describe('publishPublicPage', () => {
         const cases: Array<[SwitchActionRow['config'], string, string]> = [
             [{ mode: 'readable', slug: 'my-statement', subject: 'Ignored' }, 'T', 'my-statement'],
             [{ mode: 'readable', subject: '  The Whole Truth!  ' }, 'T', 'the-whole-truth'],
-            [{ mode: 'readable' }, 'Für Alle — 2026', 'f-r-alle-2026'],
+            [{ mode: 'readable' }, 'Für Alle / 2026', 'f-r-alle-2026'],
             [{ mode: 'readable' }, '!!!', 'page'],
         ];
         for (const [config, title, slug] of cases) {

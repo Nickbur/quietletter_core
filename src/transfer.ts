@@ -14,24 +14,24 @@ import { ValidationError } from './shared/errors.js';
 import { createSwitchSchema, putPayloadSchema, type CreateSwitchInput, type PutPayloadInput } from './schemas.js';
 
 /**
- * Switch export / import — one portable, versioned JSON file that moves an owner's
+ * Switch export / import: one portable, versioned JSON file that moves an owner's
  * switches between this self-hosted core and the hosted Quietletter service, in either
  * direction. Both backends produce and accept the SAME format (the hosted service keeps
  * a verbatim twin of this file), so a file from one imports into the other.
  *
- * ZERO-KNOWLEDGE is preserved by construction: payloads travel exactly as stored, so a
- * ZK payload stays ciphertext + passphrase-wrapped key + salt + nonce + algo and is
- * unreadable without the owner's passphrase. The file itself is NOT encrypted: titles,
+ * Zero-knowledge survives the move because payloads travel exactly as stored: a ZK
+ * payload stays ciphertext + passphrase-wrapped key + salt + nonce + algo and is
+ * unreadable without the owner's passphrase. The file itself is not encrypted: titles,
  * recipient addresses and any `readable` message are plaintext in it.
  *
  * Only live switches travel (active / grace / disarmed). A fired switch is terminal and
  * its payloads get purged, and release tokens, the delivery ledger and published public
- * pages are server history, not setup — none of them are exported.
+ * pages are server history, not setup, and none of them are exported.
  *
  * Import never makes anything fire early: an imported switch starts a fresh timer from
  * the moment of import (an authenticated owner action is proof of life) and a disarmed
  * switch stays disarmed. Ids are stable, so importing the same file twice skips what is
- * already there instead of duplicating it — recipients would otherwise get every
+ * already there instead of duplicating it. Recipients would otherwise get every
  * message twice.
  *
  * Everything here is pure (no I/O); the service does the lookups and the writes.
@@ -88,7 +88,7 @@ export interface ExportSwitch {
     timezone?: string | null;
     /** UI language the emails are written in; null / absent (older or cloud files) = English. */
     locale?: string | null;
-    /** Informational — an import restarts the timer from the moment of import. */
+    /** Informational: an import restarts the timer from the moment of import. */
     lastCheckinAt: string | null;
     createdAt: string;
     recipients: ExportRecipient[];
@@ -169,8 +169,6 @@ export function buildExportFile(
             })),
     };
 }
-
-// --- Import: file validation -------------------------------------------------
 
 /** Checked first, so a file from a newer version fails with a clear code instead of a shape error. */
 const envelopeSchema = z.object({
@@ -280,8 +278,8 @@ function invalid(raw: unknown, detail: string): ImportCheck {
  * Validate every switch of a parsed file against the SAME write rules a regular
  * save goes through (safety floors, ZK rules, this backend's action set) plus the
  * payload rules. `allowPublicPage` is false on the cloud: a switch carrying the
- * self-host-only public page is skipped whole — dropping just that action would
- * silently change what the switch delivers.
+ * self-host-only public page is skipped whole, because dropping just that action
+ * would silently change what the switch delivers.
  */
 export function checkImportSwitches(rawSwitches: unknown[], opts: { allowPublicPage: boolean }): ImportCheck[] {
     const seen = new Set<string>();

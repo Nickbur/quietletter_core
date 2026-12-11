@@ -4,17 +4,16 @@ import { z } from 'zod';
 /**
  * Validated runtime configuration for the Quietletter continuity core.
  *
- * This is a SINGLE-TENANT, self-hostable server: there are no users, projects,
- * client ids, or entitlements — the one bootstrapped owner authenticates with a
- * static bearer token (`OWNER_TOKEN`) and everything is "pro"/unlimited. The
- * public release + public-page routes are unauthenticated (token/slug scoped).
+ * The server has one owner: no users, projects, client ids or entitlements, and no
+ * limits. The owner authenticates with a static bearer token (`OWNER_TOKEN`); the
+ * release and public-page routes are open, scoped by token or slug.
  *
  * Email is optional: without an SMTP host (or with EMAIL_DEV_MODE=true) mail is
- * printed to the console, and push/SMS warnings are always console-only here —
- * the core ships no OneSignal/Twilio integration by design (see README).
+ * printed to the console. Push and SMS warnings always go to the console, because
+ * the core ships no OneSignal or Twilio integration (see README).
  */
 
-/** Parse a boolean-ish env string ("true"/"1"/"yes" ⇒ true), defaulting when absent. */
+/** A switch-like env value: "true", "1", "yes" or "on" mean true; blank means the default. */
 function boolEnv(def: boolean) {
     return z
         .preprocess((v) => {
@@ -38,8 +37,8 @@ const schema = z.object({
     /**
      * The single owner's bearer token. Every `/v1/switches*` call must send
      * `Authorization: Bearer <OWNER_TOKEN>`. Generate a strong one, e.g.
-     * `openssl rand -hex 32`. Minimum 16 chars — a weak token here means anyone
-     * can disarm or reconfigure a dead man's switch.
+     * `openssl rand -hex 32`. The 16-character minimum is there because whoever
+     * guesses the token can disarm or reconfigure every switch.
      */
     OWNER_TOKEN: z.string().min(16, 'OWNER_TOKEN must be at least 16 characters'),
 
@@ -71,11 +70,9 @@ const schema = z.object({
      */
     FIRE_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(90),
 
-    // --- Email (optional) ------------------------------------------------------
     /**
-     * Where owner check-in warning emails go. Empty or unset ⇒ warnings are
-     * console-only. `.env` files carry an empty string rather than `undefined`
-     * (the documented "leave it blank" case), so an empty value is normalized to
+     * Where owner check-in warning emails go; unset, warnings only reach the console.
+     * A `.env` file carries an empty string for a blank value, so that is turned into
      * unset before the email check runs.
      */
     OWNER_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.string().email().optional()),
@@ -89,10 +86,21 @@ const schema = z.object({
     MAIL_FROM: z.string().default('Quietletter <no-reply@quietletter.local>'),
 });
 
+/**
+ * `env/env.prod` doubles as the operator template, and its unfilled values start with REPLACE_ME. No variable may
+ * keep one: a placeholder SMTP host would let the server start and then fail every warning and release e-mail.
+ */
+const PLACEHOLDER = /^REPLACE_ME/;
+
 const parsed = schema.safeParse(process.env);
-if (!parsed.success) {
-    const lines = parsed.error.issues.map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`);
-    // eslint-disable-next-line no-console
+const placeholders = Object.keys(schema.shape).filter((name) => PLACEHOLDER.test(process.env[name] ?? ''));
+if (!parsed.success || placeholders.length > 0) {
+    const issues = parsed.success ? [] : parsed.error.issues.filter((i) => !placeholders.includes(String(i.path[0])));
+    const lines = [
+        ...placeholders.map((name) => `  - ${name}: still holds its REPLACE_ME placeholder`),
+        ...issues.map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`),
+    ];
+    // eslint-disable-next-line no-console -- runs before the app and its logger exist
     console.error(`[env] invalid configuration:\n${lines.join('\n')}`);
     process.exit(1);
 }

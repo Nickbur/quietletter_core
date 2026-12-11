@@ -9,7 +9,7 @@ import {
     renderReleasePage,
     type PageLinks,
 } from './shared/html.js';
-import { vendorScript } from './shared/vendor.js';
+import { vendorFile } from './shared/vendor.js';
 import { payloadAckDTO, switchDTO } from './serializers.js';
 import { createSwitchSchema, parse, putPayloadSchema, regionalSchema } from './schemas.js';
 import {
@@ -40,26 +40,18 @@ function idParam(request: FastifyRequest<{ Params: { id: string } }>): string {
     return id;
 }
 
-// --- Owner API (bearer-gated) ------------------------------------------------
-
-/** GET /v1/switches */
 export async function listSwitchesHandler(_request: FastifyRequest, reply: FastifyReply) {
     const rows = await listSwitches();
     return reply.send(rows.map(switchDTO));
 }
 
-/** GET /v1/switches/:id */
 export async function getSwitchHandler(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const row = await getSwitch(idParam(request));
     if (!row) return reply.code(404).send({ code: 'switch_not_found', message: 'switch not found' });
     return reply.send(switchDTO(row));
 }
 
-/**
- * PUT /v1/switches/:id — upsert config by client id. Self-host is unlimited: no
- * Pro gate, no free-tier switch cap, and `public_page` actions are ACCEPTED (the
- * whole point of the self-host build).
- */
+/** Upsert by client id. No Pro gate and no switch cap, and `public_page` actions are accepted. */
 export async function putSwitchHandler(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const id = idParam(request);
     const input = parse(createSwitchSchema, request.body);
@@ -67,35 +59,28 @@ export async function putSwitchHandler(request: FastifyRequest<{ Params: { id: s
     return reply.code(created ? 201 : 200).send(switchDTO(row));
 }
 
-/** POST /v1/switches/:id/checkin — proof of life. */
 export async function checkinHandler(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const row = await checkinSwitch(idParam(request));
     return reply.send(switchDTO(row));
 }
 
-/** PUT /v1/switches/:id/regional — fill in the zone / language a legacy switch is missing. */
 export async function putRegionalHandler(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const input = parse(regionalSchema, request.body);
     const row = await fillSwitchRegional(idParam(request), input);
     return reply.send(switchDTO(row));
 }
 
-/** POST /v1/switches/:id/disarm — turn the switch off (reversible via check-in). */
 export async function disarmHandler(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     const row = await disarmSwitch(idParam(request));
     return reply.send(switchDTO(row));
 }
 
-/** DELETE /v1/switches/:id */
 export async function deleteSwitchHandler(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     await deleteSwitch(idParam(request));
     return reply.code(204).send();
 }
 
-/**
- * GET /v1/switches/export — every live switch, payloads included, as one portable
- * file (see transfer.ts). The same file imports into the hosted service.
- */
+/** Every live switch, payloads included, as one portable file that the hosted service imports too. */
 export async function exportSwitchesHandler(_request: FastifyRequest, reply: FastifyReply) {
     const file = await exportSwitches();
     return reply
@@ -103,17 +88,13 @@ export async function exportSwitchesHandler(_request: FastifyRequest, reply: Fas
         .send(file);
 }
 
-/**
- * POST /v1/switches/import — recreate the switches of an export file (from the hosted
- * service or another instance). Unlimited and `public_page`-capable like a regular save.
- */
+/** Recreates the switches of an export file, with the same freedom as a regular save. */
 export async function importSwitchesHandler(request: FastifyRequest, reply: FastifyReply) {
     const plan = await planSwitchImport(request.body);
     const report = await applySwitchImport(plan);
     return reply.send(report);
 }
 
-/** PUT /v1/switches/:id/actions/:actionId/payload — upload the encrypted (or readable) payload. */
 export async function putPayloadHandler(
     request: FastifyRequest<{ Params: { id: string; actionId: string } }>,
     reply: FastifyReply,
@@ -126,12 +107,10 @@ export async function putPayloadHandler(
     return reply.send(payloadAckDTO(row));
 }
 
-// --- Public surfaces (no auth) -----------------------------------------------
-
 /**
- * GET /v1/release/:token — PUBLIC (no auth). Returns the content-blind JSON bundle
- * a recipient decrypts in the browser. 404 for an unknown/expired token or a
- * switch that has not fired (no oracle about which case).
+ * Public. The content-blind bundle a recipient decrypts in the browser. An unknown or
+ * expired token and a switch that has not fired all answer 404, so the response never
+ * says which it was.
  */
 export async function releaseHandler(request: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply) {
     const token = request.params.token;
@@ -154,43 +133,33 @@ function sendPage(reply: FastifyReply, code: number, render: (nonce: string) => 
     return reply.code(code).type('text/html; charset=utf-8').headers(pageHeaders(nonce)).send(render(nonce));
 }
 
-/**
- * GET /release/:token — PUBLIC HTML page. A self-contained recipient page that
- * fetches the JSON bundle and renders it (readable content immediately; ZK items
- * via an in-browser reference decryptor). This is where the fire email links.
- */
+/** Public. The page the fire email links to. */
 export async function releasePageHandler(request: FastifyRequest<{ Params: { token: string } }>, reply: FastifyReply) {
     const token = request.params.token;
     if (typeof token !== 'string' || token.length < 16 || token.length > 64) {
-        return sendPage(reply, 404, (nonce) => renderNotFoundPage('Invalid release link.', nonce, PAGE_LINKS));
+        const message = 'This release link is incomplete. Open it again from the email you received.';
+        return sendPage(reply, 404, (nonce) => renderNotFoundPage(message, nonce, PAGE_LINKS));
     }
     return sendPage(reply, 200, (nonce) => renderReleasePage(token, nonce, PAGE_LINKS));
 }
 
-/**
- * GET /vendor/:file — PUBLIC. The libsodium browser build the release page decrypts
- * with, served from this instance rather than a CDN (see shared/vendor.ts).
- */
+/** GET /vendor/:file, public: what the pages load from this instance instead of a CDN (see shared/vendor.ts). */
 export async function vendorHandler(request: FastifyRequest<{ Params: { file: string } }>, reply: FastifyReply) {
-    const script = vendorScript(request.params.file);
-    if (!script) return reply.code(404).send({ code: 'not_found', message: 'not found' });
+    const file = vendorFile(request.params.file);
+    if (!file) return reply.code(404).send({ code: 'not_found', message: 'not found' });
     return reply
-        .type('text/javascript; charset=utf-8')
+        .type(file.type)
         .header('cache-control', 'public, max-age=86400')
-        .send(await script);
+        .send(await file.bytes);
 }
 
-/**
- * GET /p/:slug — PUBLIC, indexable HTML. Serves a `public_page` action's content
- * in the clear once its switch has fired. This is the self-host-only "leak" page
- * the cloud refuses to host (§11.4 / §16.4).
- */
+/** Public and indexable: a `public_page` action's content once its switch has fired. */
 export async function publicPageHandler(request: FastifyRequest<{ Params: { slug: string } }>, reply: FastifyReply) {
     const slug = request.params.slug;
     const page = slug ? await getPublicPage(slug) : null;
     if (!page) {
         return sendPage(reply, 404, (nonce) =>
-            renderNotFoundPage('No public page is published at this address.', nonce, PAGE_LINKS),
+            renderNotFoundPage('No public page is published at this address. Check the link.', nonce, PAGE_LINKS),
         );
     }
     return sendPage(reply, 200, (nonce) =>
