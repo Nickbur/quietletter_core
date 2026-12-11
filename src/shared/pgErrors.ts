@@ -1,5 +1,5 @@
 /**
- * Postgres SQLSTATE of a failed query. drizzle-orm ≥ 0.44 wraps driver errors in a
+ * Postgres SQLSTATE of a failed query. drizzle-orm >= 0.44 wraps driver errors in a
  * `DrizzleQueryError` whose `cause` is the pg error, so the code is read from either.
  */
 export function pgErrorCode(err: unknown): string | undefined {

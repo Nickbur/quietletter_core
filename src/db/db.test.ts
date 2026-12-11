@@ -112,7 +112,7 @@ describe('schema', () => {
         expect(Math.max(...defaultWarnings().map((w) => w.offsetHours))).toBeLessThan(14 * 24);
     });
 
-    it('returns fresh default objects, so one switch can never mutate another one’s preset', () => {
+    it("returns fresh default objects, so one switch can never mutate another one's preset", () => {
         const a = defaultWarnings();
         a[0]!.channels.push('sms');
         expect(defaultWarnings()[0]!.channels).toEqual(['push', 'email']);

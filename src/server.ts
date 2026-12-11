@@ -11,7 +11,7 @@ import { runSweep } from './sweep.js';
 function startSweep(app: Awaited<ReturnType<typeof buildApp>>): NodeJS.Timeout | null {
     const seconds = env.SWEEP_INTERVAL_SECONDS;
     if (seconds <= 0) {
-        app.log.info('sweep: in-process interval disabled (SWEEP_INTERVAL_SECONDS=0) — use cron');
+        app.log.info('sweep: in-process interval disabled (SWEEP_INTERVAL_SECONDS=0), use cron');
         return null;
     }
     app.log.info(`sweep: in-process every ${seconds}s`);
@@ -31,7 +31,7 @@ async function main(): Promise<void> {
     const sweepTimer = startSweep(app);
 
     const shutdown = async (signal: string): Promise<void> => {
-        app.log.info(`${signal} received, shutting down…`);
+        app.log.info(`${signal} received, shutting down`);
         try {
             if (sweepTimer) clearInterval(sweepTimer);
             await app.close();

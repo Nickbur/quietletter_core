@@ -12,7 +12,7 @@ vi.mock('./db/client.js', () => {
 
 /**
  * `npm run sweep` / `node dist/sweep.js` (the cron entry): importing the module runs one sweep
- * ONLY when it is the process entry point — the server and the tests import it without side
+ * only when it is the process entry point, so the server and the tests import it without side
  * effects. Run directly it sweeps, prints a one-line summary and closes the pool; a failed sweep
  * prints the error and exits 1 so cron / the orchestrator sees it.
  */
@@ -95,7 +95,7 @@ describe('run directly', () => {
         await exited.promise;
 
         expect(error).toHaveBeenCalledWith(
-            '[sweep] failed:',
+            '[sweep] FAIL:',
             expect.objectContaining({ message: 'database unreachable' }),
         );
         expect(exit).toHaveBeenCalledWith(1);

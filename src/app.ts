@@ -42,7 +42,7 @@ function registerErrorHandler(app: FastifyInstance): void {
     });
 }
 
-/** Single global version prefix for the JSON API — `/v1/...`. */
+/** The one version prefix of the JSON API. */
 const V1 = '/v1';
 
 /**
@@ -91,8 +91,8 @@ export async function buildApp(): Promise<FastifyInstance> {
     registerErrorHandler(app);
 
     // Browser clients (the Quietletter app in self-host mode, or any web client) call
-    // the owner API with PUT/DELETE + custom headers, so CORS must allow the full
-    // method set explicitly — the default only covers the "simple" GET/HEAD/POST.
+    // the owner API with PUT/DELETE and custom headers, so CORS has to list the full
+    // method set: the default covers only GET, HEAD and POST.
     await app.register(cors, {
         origin: true,
         credentials: false,
@@ -104,13 +104,12 @@ export async function buildApp(): Promise<FastifyInstance> {
     app.get('/health', async () => ({ status: 'ok' }));
     app.get(`${V1}/health`, async () => ({ status: 'ok' }));
 
-    // Owner API (bearer-gated) and the public JSON release route share the `/v1`
-    // prefix but are SEPARATE encapsulated plugins, so the owner auth hook applies
-    // only to the owner routes.
+    // The owner API and the public JSON release route share the `/v1` prefix but are
+    // separate encapsulated plugins, so the auth hook applies to the owner routes alone.
     await app.register(ownerRoutes, { prefix: V1 });
     await app.register(publicApiRoutes, { prefix: V1 });
     // Public HTML surfaces at the root: the recipient release page and the
-    // self-host-only public "leak" page.
+    // self-host-only public page.
     await app.register(publicPageRoutes);
 
     return app;

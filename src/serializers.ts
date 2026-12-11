@@ -1,16 +1,14 @@
 import type { SwitchPayloadRow } from './db/schema.js';
 import type { SwitchWithChildren } from './service.js';
 
-/** ISO string or null for a nullable timestamp. */
 function toIso(d: Date | null | undefined): string | null {
     return d ? d.toISOString() : null;
 }
 
 /**
- * A switch as the owner's client consumes it — the full editable config plus the
- * server-authoritative state/timer, with recipients and actions nested. Encrypted
- * payloads are NOT here (uploaded/fetched per action). Mirrors the cloud DTO shape
- * minus the (non-existent here) userId/projectId.
+ * A switch as the owner's client consumes it: the full editable config, the state and
+ * timer the server decides, and nested recipients and actions. Encrypted payloads are
+ * left out (they are uploaded per action). The cloud shape without userId / projectId.
  */
 export function switchDTO(s: SwitchWithChildren): Record<string, unknown> {
     return {
@@ -47,7 +45,7 @@ export function switchDTO(s: SwitchWithChildren): Record<string, unknown> {
     };
 }
 
-/** Ack for a payload upload — confirms what is stored WITHOUT echoing the ciphertext. */
+/** Ack for a payload upload: says what is stored without echoing the ciphertext back. */
 export function payloadAckDTO(p: SwitchPayloadRow): Record<string, unknown> {
     return {
         actionId: p.actionId,

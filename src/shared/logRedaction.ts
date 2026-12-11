@@ -4,9 +4,9 @@ import type { IncomingHttpHeaders } from 'node:http';
  * Secrets that travel in URLs never reach a log line. A recipient's release link is its own credential: whoever holds
  * `/release/:token` (the page) or `/v1/release/:token` (its JSON bundle) can open the release, so the token never
  * lands in a request log or in an error message quoted by one. Query values that carry a secret by name or by the
- * usual OAuth / signed-URL conventions (`token`, `code`, `state`, `sig`, `password`…) and long key-like path segments
- * are redacted the same way. Those values become `[redacted]`; everything else stays readable — the route, ids,
- * paging and filters. A failed query's bound values (Drizzle's `params: …`, the key or row Postgres quotes) are
+ * usual OAuth / signed-URL conventions (`token`, `code`, `state`, `sig`, `password`) and long key-like path segments
+ * are redacted the same way. Those values become `[redacted]`; the route, ids, paging and filters stay readable.
+ * A failed query's bound values (Drizzle's `params: ...`, the key or row Postgres quotes) are
  * redacted too, its SQL text kept ({@link redactDbValues}): a release token is looked up as it is, so a failed lookup
  * would otherwise quote it.
  *
@@ -21,9 +21,9 @@ const SECRET_PATHS: readonly RegExp[] = [
     /^(\/(?:v1\/)?release\/)[^/?#]+/,
 ];
 
-/** Query parameters whose values are secrets: secret-sounding names… */
+/** Query parameters whose values are secrets: secret-sounding names... */
 const SECRET_QUERY_KEY = /token|secret|passw(?:or)?d|signature|credential|api[-_]?key|device[-_]?key|private[-_]?key/i;
-/** …and short names that carry one by OAuth / signed-URL convention. */
+/** ...and short names that carry one by OAuth / signed-URL convention. */
 const SECRET_QUERY_NAMES = new Set([
     'code',
     'state',
@@ -106,22 +106,23 @@ export function redactUrlsInText(text: string): string {
 }
 
 /**
- * Where a failed query's error quotes the values it was given — a raw secret among them (a release token is compared
+ * Where a failed query's error quotes the values it was given, a raw secret among them (a release token is compared
  * as it is, not by hash). The SQL text, the table, the column and the constraint stay: they are what a fault is found
  * by.
  */
 const DB_VALUES: ReadonlyArray<{ pattern: RegExp; replace: string }> = [
-    // Drizzle: `Failed query: <sql>\nparams: <values>` — the rest of the message (in a stack, up to its first frame).
+    // Drizzle: `Failed query: <sql>\nparams: <values>`, the rest of the message (in a stack, up to its first frame).
     { pattern: /(\bparams: )[\s\S]*?(?=\n\s+at |$)/g, replace: `$1${REDACTED}` },
-    // Postgres `detail`: `Key (email)=(…) already exists.`, `… is not present in table …`, `… is still referenced …`.
+    // Postgres `detail`: `Key (email)=(...) already exists.`, `... is not present in table ...`, `... is still
+    // referenced ...`.
     {
         pattern:
             /(\bKey \([^)]*\)=\()[\s\S]*?(?=\) (?:already exists|is not present|is still referenced|conflicts with))/g,
         replace: `$1${REDACTED}`,
     },
-    // Postgres `detail` of a NOT NULL / CHECK violation: `Failing row contains (…).`
+    // Postgres `detail` of a NOT NULL / CHECK violation: `Failing row contains (...).`
     { pattern: /(\bFailing row contains \()[\s\S]*?(?=\)\.?(?:\n|$))/g, replace: `$1${REDACTED}` },
-    // Postgres message: `invalid input syntax for type uuid: "…"`, `invalid input value for enum …: "…"`.
+    // Postgres message: `invalid input syntax for type uuid: "..."`, `invalid input value for enum ...: "..."`.
     { pattern: /(\binvalid input (?:syntax|value) for [^:\n]+: ")[^"\n]*(?=")/g, replace: `$1${REDACTED}` },
 ];
 
@@ -172,7 +173,7 @@ export interface LoggedError {
 
 /**
  * The error serializer: type, message, stack, its own plain fields (a code, a status, pg's `detail` / `constraint`) and
- * its causes — every text with its URL secrets and query values redacted ({@link redactSecretsInText}), a query's
+ * its causes. Every text has its URL secrets and query values redacted ({@link redactSecretsInText}), a query's
  * `params` replaced whole. Fields holding objects stay out: they may carry what no log should (a request config, a
  * body).
  */
@@ -202,7 +203,7 @@ export const LOG_SERIALIZERS = {
     err: (err: unknown) => errorLog(err),
 };
 
-/** The error a log call names without a message of its own — pino would print its raw `message` as the line's `msg`. */
+/** The error a log call names without a message of its own: pino would print its raw `message` as the line's `msg`. */
 function unmessagedError(args: readonly unknown[]): Error | null {
     if (args.length > 1 && typeof args[1] === 'string') return null;
     const [first] = args;
@@ -216,7 +217,7 @@ function unmessagedError(args: readonly unknown[]): Error | null {
 
 /**
  * A log call's arguments with secrets redacted ({@link redactSecretsInText}): its message texts, and the message pino
- * takes from an error logged without one (`log.error(err)`, `log.error({ err })`) — serializers never see that one.
+ * takes from an error logged without one (`log.error(err)`, `log.error({ err })`), which serializers never see.
  */
 export function redactLogArgs(args: readonly unknown[]): unknown[] {
     const out = args.map((a) => (typeof a === 'string' ? redactSecretsInText(a) : a));

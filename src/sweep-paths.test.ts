@@ -26,7 +26,7 @@ import { at, seedSwitch, switchRow } from './test/switches.js';
  * The sweep's owner-warning channels and its race handling, beyond sweep.test.ts: without
  * OWNER_EMAIL the warning is still logged (never silently dropped), push and SMS are console-only
  * in the core, a failing channel never stops the sweep, and a switch the owner touched after the
- * sweep read it is skipped — never moved to grace, never fired.
+ * sweep read it is skipped: never moved to grace, never fired.
  */
 
 let log: MockInstance<typeof console.log>;
@@ -52,8 +52,8 @@ describe('owner warning channels', () => {
         await seedSwitch({ title: 'Kids', warnings: [{ offsetHours: 0, channels: ['push', 'email'] }] });
         expect((await runSweep(at(1))).warned).toBe(1);
         expect(h.warningEmail).not.toHaveBeenCalled();
-        expect(logged(log)).toContain('[sweep:email] owner warning for "Kids" — set OWNER_EMAIL to deliver it');
-        expect(logged(log).some((l) => l.startsWith('[sweep:push] owner nudge — switch "Kids"'))).toBe(true);
+        expect(logged(log)).toContain('[sweep:email] warning: "Kids" not emailed, set OWNER_EMAIL to deliver it');
+        expect(logged(log).some((l) => l.startsWith('[sweep:push] owner nudge: switch "Kids"'))).toBe(true);
     });
 
     it('logs an SMS nudge with the warning phone, or says there is none', async () => {
@@ -66,21 +66,21 @@ describe('owner warning channels', () => {
         expect((await runSweep(at(1))).warned).toBe(2);
         expect(logged(log)).toEqual(
             expect.arrayContaining([
-                '[sweep:sms] owner nudge to +380441234567 — check in on "With phone"',
-                '[sweep:sms] owner nudge to (no number) — check in on "No phone"',
+                '[sweep:sms] owner nudge to +380441234567: check in on "With phone"',
+                '[sweep:sms] owner nudge to (no number): check in on "No phone"',
             ]),
         );
         expect(h.warningEmail).not.toHaveBeenCalled();
     });
 
-    it('logs a failing warning email and carries on — the warning step stays claimed', async () => {
+    it('logs a failing warning email and carries on, with the warning step still claimed', async () => {
         h.env.OWNER_EMAIL = 'owner@example.com';
         h.warningEmail.mockRejectedValue(new Error('smtp down'));
         const { id } = await seedSwitch({ warnings: [{ offsetHours: 0, channels: ['email'] }] });
         expect((await runSweep(at(1))).warned).toBe(1);
         expect(h.warningEmail).toHaveBeenCalledOnce();
         expect(error).toHaveBeenCalledWith(
-            `[sweep] warning channel failed for switch ${id}:`,
+            `[sweep] FAIL: warning channel for switch ${id}:`,
             expect.objectContaining({ message: 'smtp down' }),
         );
         expect((await runSweep(at(2))).warned).toBe(0);

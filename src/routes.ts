@@ -21,8 +21,8 @@ import { IMPORT_BODY_LIMIT } from './transfer.js';
 
 /**
  * Owner API, mounted under `/v1`. Bearer-gated (single-tenant): the `requireOwner`
- * hook is added inside this encapsulated plugin so it applies ONLY to these routes
- * — the public plugins below register separately and stay unauthenticated.
+ * hook is added inside this encapsulated plugin so it applies to these routes alone:
+ * the public plugins below register separately and stay unauthenticated.
  *
  * `/switches/export` + `/switches/import` move switches to/from the hosted service or
  * another instance (the static `export` segment wins over `/switches/:id` in the router).
@@ -44,7 +44,7 @@ export async function ownerRoutes(fastify: FastifyInstance): Promise<void> {
 }
 
 /**
- * Public recipient JSON surface, also under `/v1` but a SEPARATE plugin so the
+ * Public recipient JSON surface, also under `/v1` but a separate plugin so the
  * owner auth hook does not apply. A fired switch delivers a tokenized link; the
  * recipient needs no account. Content-blind: the server serves ciphertext and the
  * recipient decrypts in the browser.
@@ -55,8 +55,8 @@ export async function publicApiRoutes(fastify: FastifyInstance): Promise<void> {
 
 /**
  * Public HTML surfaces at the server root (no `/v1` prefix): the recipient release
- * page, the libsodium scripts it loads from this instance, and the self-host-only
- * public "leak" page.
+ * page, the scripts and fonts the pages load from this instance, and the
+ * self-host-only public page.
  */
 export async function publicPageRoutes(fastify: FastifyInstance): Promise<void> {
     fastify.get('/release/:token', releasePageHandler);

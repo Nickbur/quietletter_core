@@ -4,7 +4,7 @@ import { env } from '../env.js';
 
 /**
  * The real server (`buildApp()`), ready for `app.inject()`. Use it from a test file that mocks the
- * database with the helper next to this one — nothing here opens a socket.
+ * database with the helper next to this one. Nothing here opens a socket.
  */
 export async function buildTestApp(): Promise<FastifyInstance> {
     const app = await buildApp();

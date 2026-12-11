@@ -125,6 +125,6 @@ describe('html', () => {
     it('embeds the release token as a JS string literal, quotes and backslashes escaped', () => {
         const html = renderReleasePage('ab"c\\d-0123456789', 'n0nce');
         expect(html).toContain('var TOKEN = "ab\\"c\\\\d-0123456789";');
-        expect(html).toContain('<title>Release</title>');
+        expect(html).toContain('<title>Something was left for you</title>');
     });
 });

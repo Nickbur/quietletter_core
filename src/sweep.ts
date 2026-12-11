@@ -20,21 +20,20 @@ import { getOrCreateReleaseToken, publishPublicPage } from './service.js';
 import { dueWarnings, graceEndsAt } from './logic.js';
 
 /**
- * Quietletter sweep — the SERVER-AUTHORITATIVE fire engine. For every switch past its
- * check-in deadline: transition active → grace, escalate the due warnings to the
- * owner, and once the grace window elapses FIRE — publish any public pages, deliver
- * to every recipient, and mark the switch fired. Idempotent: each delivery is
- * claimed in `quietletter_switch_deliveries` (unique per switch+kind+step) before
- * acting; a failed FIRE delivery releases its claim so a later sweep retries. Also
- * purges expired release tokens and the payloads of switches fired past retention.
+ * The sweep. For every switch past its check-in deadline it moves the switch from
+ * active to grace and sends the owner the warnings that are due. Once the grace window
+ * has passed it marks the switch fired, publishes its public pages and delivers to
+ * every recipient. Each delivery is claimed in `quietletter_switch_deliveries` (unique
+ * per switch, kind and step) before it is made, so a rerun never sends twice; a failed
+ * fire delivery releases its claim for a later retry. Expired release tokens and the
+ * payloads of switches fired past the retention window are purged here too.
  *
- * CHANNELS: email is sent via nodemailer (console fallback without SMTP). Push/SMS
- * are console-only — the core ships no OneSignal/Twilio. Owner warning emails go to
- * OWNER_EMAIL when set.
+ * Email goes out through SMTP (or the console without it), warnings to OWNER_EMAIL
+ * when that is set. Push and SMS only reach the console: the core ships no provider.
  *
- * Every state change is a compare-and-set against the row the sweep READ (see
- * `transitionSwitch`): a check-in, disarm or edit that lands between the read and the
- * write wins, so a switch the owner just touched is never moved to grace or fired.
+ * Every state change is a compare-and-set against the row the sweep read (see
+ * `transitionSwitch`): a check-in, disarm or edit that lands in between wins, so a
+ * switch the owner just touched is never moved to grace or fired.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -65,8 +64,8 @@ async function claim(switchId: string, kind: 'warning' | 'fire', stepKey: string
 
 /**
  * Compare-and-set a state change. It applies only while the switch is still in one of
- * `from` with the deadline and grace the sweep read — a check-in moves the deadline, a
- * disarm changes the state, an edit may change either — so the owner's latest action
+ * `from` with the deadline and grace the sweep read. A check-in moves the deadline, a
+ * disarm changes the state and an edit may change either, so the owner's latest action
  * always wins and the next sweep re-evaluates fresh state. The deadline is compared at
  * millisecond precision (what a JS `Date` holds; Postgres keeps microseconds). Returns
  * whether this call made the change (false also when an overlapping sweep got there first).
@@ -92,7 +91,7 @@ export async function transitionSwitch(
     return changed.length > 0;
 }
 
-/** Release a claim so a later sweep retries it (used only for failed FIRE deliveries). */
+/** Release a claim so a later sweep retries it (used only for failed fire deliveries). */
 async function release(switchId: string, kind: 'warning' | 'fire', stepKey: string): Promise<void> {
     await db
         .delete(switchDeliveries)
@@ -134,7 +133,6 @@ export async function runSweep(now: Date = new Date()): Promise<SweepResult> {
             continue;
         }
 
-        // active → grace transition once the deadline is crossed.
         if (row.state === 'active' && now >= row.nextDeadline) {
             const moved = await transitionSwitch(row, ['active'], {
                 state: 'grace',
@@ -142,7 +140,7 @@ export async function runSweep(now: Date = new Date()): Promise<SweepResult> {
                 updatedAt: new Date(),
             });
             if (!moved) {
-                result.skipped++; // checked in / disarmed / edited since the read — next sweep decides
+                result.skipped++; // checked in, disarmed or edited since the read: the next sweep decides
                 continue;
             }
             row.state = 'grace';
@@ -173,9 +171,8 @@ async function sendWarning(row: SwitchRow, channels: WarnChannel[], firesAt: Dat
     const jobs: Array<Promise<unknown>> = [];
 
     if (channels.includes('push')) {
-        // No OneSignal in the core — log so a self-hoster can wire their own provider.
-        // eslint-disable-next-line no-console
-        console.log(`[sweep:push] owner nudge — switch "${row.title}" (${row.id}) fires at ${firesAt.toISOString()}`);
+        // eslint-disable-next-line no-console -- the core's stand-in for a push provider
+        console.log(`[sweep:push] owner nudge: switch "${row.title}" (${row.id}) fires at ${firesAt.toISOString()}`);
     }
     if (channels.includes('email')) {
         if (env.OWNER_EMAIL) {
@@ -189,28 +186,28 @@ async function sendWarning(row: SwitchRow, channels: WarnChannel[], firesAt: Dat
                 }),
             );
         } else {
-            // eslint-disable-next-line no-console
-            console.log(`[sweep:email] owner warning for "${row.title}" — set OWNER_EMAIL to deliver it`);
+            // eslint-disable-next-line no-console -- the operator has to see that nothing was sent
+            console.log(`[sweep:email] warning: "${row.title}" not emailed, set OWNER_EMAIL to deliver it`);
         }
     }
     if (channels.includes('sms')) {
-        // eslint-disable-next-line no-console
-        console.log(`[sweep:sms] owner nudge to ${row.warningPhone ?? '(no number)'} — check in on "${row.title}"`);
+        // eslint-disable-next-line no-console -- the core's stand-in for an SMS provider
+        console.log(`[sweep:sms] owner nudge to ${row.warningPhone ?? '(no number)'}: check in on "${row.title}"`);
     }
 
     const settled = await Promise.allSettled(jobs);
     for (const s of settled) {
         if (s.status === 'rejected') {
-            // eslint-disable-next-line no-console
-            console.error(`[sweep] warning channel failed for switch ${row.id}:`, s.reason);
+            // eslint-disable-next-line no-console -- the sweep also runs as a CLI without the app logger
+            console.error(`[sweep] FAIL: warning channel for switch ${row.id}:`, s.reason);
         }
     }
 }
 
 /**
- * Fire the switch: mark it fired (compare-and-set — only if the owner hasn't touched it
- * since the read and no overlapping sweep fired it first), publish public pages, then
- * deliver to recipients idempotently. An already-fired row only republishes/retries.
+ * Fire the switch: mark it fired (compare-and-set, so only if the owner hasn't touched
+ * it since the read and no overlapping sweep fired it first), publish public pages, then
+ * deliver to each recipient once. An already-fired row only republishes and retries.
  */
 async function fire(row: SwitchRow, now: Date, result: SweepResult): Promise<void> {
     if (row.state !== 'fired') {
@@ -236,8 +233,7 @@ async function fire(row: SwitchRow, now: Date, result: SweepResult): Promise<voi
     ]);
     const payByAction = new Map(payloads.map((p) => [p.actionId, p]));
 
-    // Publish the self-host-only public pages (regardless of recipients — a leak is
-    // public). Idempotent: one published page per action.
+    // Public pages go out whether or not the switch has recipients, once per action.
     const publicUrls: string[] = [];
     for (const a of actions) {
         if (a.type !== 'public_page') continue;
@@ -293,8 +289,8 @@ async function fire(row: SwitchRow, now: Date, result: SweepResult): Promise<voi
             });
             ok = true;
         } catch (err) {
-            // eslint-disable-next-line no-console
-            console.error(`[sweep] fire email failed for switch ${row.id} recipient ${r.id}:`, err);
+            // eslint-disable-next-line no-console -- the sweep also runs as a CLI without the app logger
+            console.error(`[sweep] FAIL: fire email for switch ${row.id} recipient ${r.id}:`, err);
         }
 
         if (ok) {
@@ -316,7 +312,7 @@ async function retentionPurge(now: Date): Promise<void> {
         .from(switches)
         .where(and(eq(switches.state, 'fired'), lte(switches.firedAt, cutoff)));
     if (old.length) {
-        // Public pages are intentionally NOT purged — a published leak is meant to stay.
+        // Public pages are kept on purpose: a published page is meant to stay up.
         await db.delete(switchPayloads).where(
             inArray(
                 switchPayloads.switchId,
@@ -329,7 +325,7 @@ async function retentionPurge(now: Date): Promise<void> {
 /** CLI entry: `npm run sweep` (dev) or `node dist/sweep.js` (prod cron). */
 async function main(): Promise<void> {
     const r = await runSweep();
-    // eslint-disable-next-line no-console
+    // eslint-disable-next-line no-console -- the one-line report cron reads
     console.log(
         `[sweep] scanned ${r.scanned}: warned ${r.warned}, fired ${r.fired}, published ${r.published}, ` +
             `delivered ${r.delivered}, skipped ${r.skipped}, failed ${r.failed}`,
@@ -349,8 +345,8 @@ const invokedDirectly = (() => {
 
 if (invokedDirectly) {
     main().catch((err) => {
-        // eslint-disable-next-line no-console
-        console.error('[sweep] failed:', err);
+        // eslint-disable-next-line no-console -- a CLI run has no app logger
+        console.error('[sweep] FAIL:', err);
         process.exit(1);
     });
 }

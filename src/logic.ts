@@ -8,12 +8,12 @@ import type { CheckinCadence, GraceConfig, WarningStep } from './db/schema.js';
  *
  * The lifecycle from a check-in at `t`:
  *   deadline   = t + cadence
- *   grace ends = deadline + max(grace, MIN_GRACE)   ← the switch fires here
- *   warnings   fire at deadline + offsetHours, only while deadline ≤ now < graceEnd
+ *   grace ends = deadline + max(grace, MIN_GRACE)   (the switch fires here)
+ *   warnings   fire at deadline + offsetHours, only while deadline <= now < graceEnd
  *
- * MIN_GRACE_HOURS is a non-lowerable SAFETY FLOOR: even if a smaller grace ever
- * reaches the DB, firing still waits at least 48h after the deadline. Zod also
- * rejects a smaller grace at write time — this is defence in depth.
+ * MIN_GRACE_HOURS is a safety floor nothing can lower: even if a smaller grace ever
+ * reaches the database, firing still waits 48h after the deadline. The write schema
+ * rejects a smaller grace too, and this check stays in case it is bypassed.
  */
 
 export const MIN_GRACE_HOURS = 48;
@@ -43,9 +43,9 @@ export function computeNextDeadline(from: Date, cadence: CheckinCadence, zone?: 
 }
 
 /**
- * The deadline after the owner edits a switch. Recomputed from the LAST CHECK-IN + the
- * (possibly new) cadence — an edit is not a check-in, so it never buys more time than a
- * real one would — but never moved into the past: a shortened cadence that lands before
+ * The deadline after the owner edits a switch. Recomputed from the last check-in and the
+ * (possibly new) cadence, because an edit is not a check-in and must not buy more time
+ * than one. It is never moved into the past either: a shortened cadence that lands before
  * `now` starts the grace window now, so every warning still gets its chance before the
  * switch can fire. Once the deadline has passed (the grace window is running), an edit
  * moves neither the deadline nor the fire time earlier: a shorter grace shifts the
@@ -98,7 +98,7 @@ export interface DueWarning {
 /**
  * Which warning steps are due at `now`: their fire time (deadline + offset) has
  * passed, but the switch has not yet fired (fire time < graceEnd). A warning whose
- * offset lands at/after the grace end is dropped — no point warning after firing.
+ * offset lands at or after the grace end is dropped: a warning after firing is useless.
  */
 export function dueWarnings(nextDeadline: Date, warnings: WarningStep[], graceEnd: Date, now: Date): DueWarning[] {
     const out: DueWarning[] = [];
@@ -109,9 +109,4 @@ export function dueWarnings(nextDeadline: Date, warnings: WarningStep[], graceEn
         }
     });
     return out;
-}
-
-/** Whether the switch should fire now (grace window fully elapsed). */
-export function shouldFire(nextDeadline: Date, grace: GraceConfig, now: Date): boolean {
-    return now >= graceEndsAt(nextDeadline, grace);
 }

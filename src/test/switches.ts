@@ -16,7 +16,7 @@ import { uuidv7 } from '../shared/id.js';
 
 /**
  * Switch fixtures written straight into the database (bypassing the API), for tests that need a
- * switch in a given state — fired, in grace, legacy (no zone / language). Use it from a test file
+ * switch in a given state: fired, in grace, legacy (no zone / language). Use it from a test file
  * that mocks `src/db/client.js` with `src/test/db.ts`: the import below then resolves to that
  * in-process Postgres.
  */
@@ -29,7 +29,7 @@ export const DEADLINE = new Date('2026-10-08T00:00:00.000Z');
 /** An instant relative to the seeded deadline. */
 export const at = (hoursAfterDeadline: number): Date => new Date(DEADLINE.getTime() + hoursAfterDeadline * HOUR);
 
-/** A complete zero-knowledge envelope (opaque base64 strings — the server never reads them). */
+/** A complete zero-knowledge envelope (opaque base64 strings, which the server never reads). */
 export const ZK_FIELDS = {
     ciphertext: 'Y2lwaGVydGV4dA',
     wrappedKey: 'd3JhcHBlZA',

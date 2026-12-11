@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 /**
  * UUIDv7 generator (time-ordered UUID).
  *
- * PostgreSQL 17 has no built-in `uuidv7()` — that arrives in PG 18 — so IDs are
+ * PostgreSQL 17 has no built-in `uuidv7()` (that arrives in PG 18), so IDs are
  * minted in the application. v7 is chosen over v4 because the first 48 bits are
  * a Unix-millisecond timestamp: rows insert at the tail of the primary-key index
  * instead of scattering across it, which keeps writes cheap as the tables grow.

@@ -12,7 +12,7 @@ import { ZK_FIELDS, at, seedSwitch } from './test/switches.js';
 
 /**
  * The unauthenticated surfaces a recipient (or the public) reaches: the content-blind release
- * bundle and its HTML page, the libsodium scripts that page loads from this instance, and the
+ * bundle and its HTML page, the scripts and fonts the pages load from this instance, and the
  * self-host-only public page. None needs a token; none leaks whether an unknown link ever existed.
  */
 
@@ -163,7 +163,9 @@ describe('GET /release/:token', () => {
         const res = await app.inject({ method: 'GET', url: '/release/short' });
         expect(res.statusCode).toBe(404);
         expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
-        expect(res.body).toContain('<h1>Not found</h1><p class="muted">Invalid release link.</p>');
+        expect(res.body).toContain(
+            '<h1>Not found</h1><p class="muted">This release link is incomplete. Open it again from the email you received.</p>',
+        );
         expect(res.body).toContain('noindex');
         expect(res.body).toContain(FOOTER_DOCS);
     });
@@ -226,7 +228,7 @@ describe('GET /p/:slug', () => {
         expect(res.statusCode).toBe(404);
         expect(res.headers['content-security-policy']).toMatch(/^default-src 'none'; script-src 'self' 'nonce-/);
         expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
-        expect(res.body).toContain('No public page is published at this address.');
+        expect(res.body).toContain('No public page is published at this address. Check the link.');
         expect(res.body).toContain('noindex');
     });
 });

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { computeNextDeadline } from '../logic.js';
 import { createSwitchSchema } from '../schemas.js';
-import { formatZonedTime, isValidTimeZone } from './timezone.js';
+import { formatZonedDay, formatZonedTime, isValidTimeZone } from './timezone.js';
 
 /**
  * A switch's own IANA zone: validated on the way in, the cadence steps on its
  * calendar (a legacy switch without one keeps the process zone), and the warning
- * email prints the fire time on its clock.
+ * email prints the fire time and its subject the fire day on that clock.
  */
 
 const KYIV = 'Europe/Kyiv';
@@ -38,5 +38,12 @@ describe('switch zone', () => {
         expect(formatZonedTime(at, KYIV)).toMatch(/^Wednesday, August 5, 2026 at 9:00\sAM \(Europe\/Kyiv\)$/);
         expect(formatZonedTime(at, null)).toMatch(/at 6:00\sAM \(UTC\)$/);
         expect(formatZonedTime(at, 'Mars/Olympus')).toMatch(/at 6:00\sAM \(UTC\)$/);
+    });
+
+    it('names the day of the subject line on the same clock, in either language', () => {
+        const at = new Date('2026-08-05T22:00:00.000Z');
+        expect(formatZonedDay(at, KYIV)).toBe('August 6');
+        expect(formatZonedDay(at, null)).toBe('August 5');
+        expect(formatZonedDay(at, KYIV, 'ru')).toBe('6 августа');
     });
 });

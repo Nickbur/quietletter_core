@@ -25,28 +25,28 @@ export class ApiError extends Error {
     }
 }
 
-/** 400 — invalid input. `code` is machine-readable, e.g. `invalid_id`. */
+/** 400: invalid input. `code` is machine-readable, e.g. `invalid_id`. */
 export class ValidationError extends ApiError {
     constructor(code: string, message?: string) {
         super(400, code, message);
     }
 }
 
-/** 401 — authentication required / owner token invalid. */
+/** 401: authentication required / owner token invalid. */
 export class AuthError extends ApiError {
     constructor(code = 'unauthenticated', message?: string) {
         super(401, code, message);
     }
 }
 
-/** 404 — resource not found. */
+/** 404: resource not found. */
 export class NotFoundError extends ApiError {
     constructor(code = 'not_found', message?: string) {
         super(404, code, message);
     }
 }
 
-/** 409 — conflict (e.g. a switch id already owned under different terms). */
+/** 409: conflict (e.g. a fired switch, or an import that raced another write). */
 export class ConflictError extends ApiError {
     constructor(code: string, message?: string) {
         super(409, code, message);

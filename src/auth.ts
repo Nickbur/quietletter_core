@@ -14,8 +14,8 @@ function safeEqual(a: string, b: string): boolean {
 /**
  * Owner-API gate. The self-host core is single-tenant: one bearer token
  * (`OWNER_TOKEN`) authorizes every `/v1/switches*` call. Registered as a
- * `preHandler` on the owner routes only — the public release + public-page routes
- * stay unauthenticated.
+ * `preHandler` on the owner routes only; the release and public-page routes stay
+ * unauthenticated.
  */
 export async function requireOwner(request: FastifyRequest): Promise<void> {
     const header = request.headers.authorization;

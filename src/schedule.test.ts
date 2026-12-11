@@ -24,7 +24,7 @@ describe('editedDeadline', () => {
         expect(next.toISOString()).toBe('2026-09-22T12:00:00.000Z');
     });
 
-    it('never moves a future deadline into the past — the grace window starts now instead', () => {
+    it('never moves a future deadline into the past: the grace window starts now instead', () => {
         const now = new Date(T0.getTime() + 10 * 24 * HOUR);
         const previous = { lastCheckinAt: T0, nextDeadline: deadline30d, grace: grace3d };
         const next = editedDeadline(previous, { value: 7, unit: 'day' }, grace3d, null, now);
