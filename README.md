@@ -1,12 +1,25 @@
-<img src="docs/icon.png" width="64" height="64" alt="">
+<p align="center">
+    <img src="docs/icon.png" width="96" height="96" alt="Quietletter">
+</p>
 
-# Quietletter Core
+<h1 align="center">Quietletter Core</h1>
 
-Quietletter Core is the server of [Quietletter](https://quietletter.burakov.net), a zero-knowledge dead man's switch, packaged so you can run it on your own machine.
+<p align="center">
+    <strong>The server of Quietletter, to run on your own machine.</strong><br>
+    A zero-knowledge dead man's switch.
+</p>
+
+<p align="center">
+    <a href="https://quietletter.burakov.net"><strong>Quietletter</strong></a>
+    &nbsp;/&nbsp;
+    <a href="https://docs.burakov.net/quietletter/self-hosting">Run your own instance</a>
+    &nbsp;/&nbsp;
+    <a href="SECURITY.md">Report a vulnerability</a>
+</p>
 
 You write messages, add files and secrets, pick who gets them and check in on a schedule. If you stop checking in, the server warns you during a grace period of at least 48 hours, and after that it sends each recipient what you prepared. The Quietletter app for the web, iOS and Android connects to your instance. One instance serves one person, with no accounts and no paid features.
 
-<img src="docs/screenshots/switches-dark.png" width="300" alt="Quietletter app showing switches in Active, Grace period, Fired and Disarmed states">
+<p align="center"><img src="docs/screenshots/switches-dark.png" width="300" alt="Quietletter app showing switches in Active, Grace period, Fired and Disarmed states"></p>
 
 ## What it does
 
@@ -18,7 +31,7 @@ You write messages, add files and secrets, pick who gets them and check in on a 
 
 Each switch has a check-in cadence, a grace period and its warnings. The app offers the Paranoid, Balanced and Legacy presets, or you set your own values. On iOS and Android it also reminds you on the device before a deadline. Nothing but a missed check-in fires a switch.
 
-<img src="docs/screenshots/switch-detail-dark.png" width="300" alt="Switch detail with a check-in countdown, schedule, recipients and actions"> <img src="docs/screenshots/editor-dark.png" width="300" alt="Switch editor with a custom check-in cadence, grace period and warnings at 0 and 72 hours">
+<p align="center"><img src="docs/screenshots/switch-detail-dark.png" width="300" alt="Switch detail with a check-in countdown, schedule, recipients and actions"> <img src="docs/screenshots/editor-dark.png" width="300" alt="Switch editor with a custom check-in cadence, grace period and warnings at 0 and 72 hours"></p>
 
 Email is the warning channel that works on a self-hosted instance. Push and SMS steps are written to the server log, ready for you to connect a provider.
 
@@ -60,7 +73,7 @@ Get Quietletter for the web, iOS or Android at [quietletter.burakov.net](https:/
 3. The server checks deadlines every 60 seconds by default. It moves overdue switches into the grace period, sends the warnings that are due and fires the switches whose grace period has ended.
 4. Each recipient gets an email. Encrypted items open on your instance's release page, where the recipient types the passphrase you gave them.
 
-<img src="docs/screenshots/release-dark.png" width="300" alt="Recipient release page with a readable letter and a locked encrypted secret">
+<p align="center"><img src="docs/screenshots/release-dark.png" width="300" alt="Recipient release page with a readable letter and a locked encrypted secret"></p>
 
 The release page takes its decryption code and fonts from your instance, nothing from a CDN. Release links and stored content are deleted 90 days after a switch fires (`FIRE_RETENTION_DAYS`). Public pages stay up.
 
@@ -91,3 +104,7 @@ Bug reports go to [GitHub issues](https://github.com/Nickbur/quietletter_core/is
 [GNU Affero General Public License v3.0](LICENSE). You can run, study, change and share the code. If you run a modified version for others over a network, the AGPL requires you to offer them its source.
 
 The Quietletter app is a separate product and isn't part of this repository. I build both: [burakov.net](https://burakov.net).
+
+<p align="center">
+    <sub>Made by <a href="https://burakov.net">burakov</a> / <a href="https://quietletter.burakov.net">Quietletter</a> / <a href="https://docs.burakov.net/quietletter">Docs</a> / <a href="https://github.com/Nickbur/quietletter_core/issues">Issues</a></sub>
+</p>
